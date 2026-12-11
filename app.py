@@ -133,7 +133,7 @@ def assign_precise_sector(text):
 
 # 4. تحديد الأولوية
 URGENT_KEYWORDS = [
-    "خصم",
+    "خصم","بارد"
     "سرقة",
     "سيء جدا",
     "فاشل",
@@ -146,6 +146,7 @@ URGENT_KEYWORDS = [
     "رديئة",
     "مش شغال",
     "لا يعمل",
+    "مالح","غالي","مرتفع",
 ]
 
 
@@ -158,7 +159,7 @@ def assign_priority(rating, cleaned_text):
 
 
 # واجهة المستخدم
-st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
+st.title("📊 نظام مُنجِد لتحليل وتصنيف الشكاوى ")
 st.write("أدخل نص التعليق أو الشكوى لتحديد التقييم المتوقع، القطاع، ومستوى الأولوية.")
 
 user_input = st.text_area(
@@ -182,7 +183,7 @@ if st.button("تحليل التعليق"):
         st.subheader("نتائج التحليل:")
         col1, col2, col3 = st.columns(3)
         col1.metric("التقييم المتوقع", str(pred_rating))
-        col2.metric("القطاع", sector)
+        col2.metric("القطاع    ", sector)
         col3.metric("الأولوية", priority.split(" (")[0])
 
         st.info(f"**النص بعد التنظيف:** {cleaned_text}")
