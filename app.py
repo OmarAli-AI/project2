@@ -6,7 +6,7 @@ import streamlit as st
 st.set_page_config(
     page_title="مُنجِد | تحليل شكاوى العملاء",
     page_icon="📊",
-    layout="centered",
+    layout="wide",
 )
 
 
@@ -19,7 +19,6 @@ def load_assets():
 
 model, vectorizer = load_assets()
 
-# 1. توطين أسماء التطبيقات والمنصات
 APP_REPLACEMENTS = {
     "توترز": "طلبات",
     "توتيرز": "كريم",
@@ -35,7 +34,6 @@ def replace_foreign_apps(text):
     return t
 
 
-# 2. تنظيف النص للنموذج (قريب من تنظيف التدريب)
 def clean_arabic_text_remove_emojis(text):
     if pd.isna(text) or not text:
         return ""
@@ -44,17 +42,15 @@ def clean_arabic_text_remove_emojis(text):
     return re.sub(r"\s+", " ", t).strip()
 
 
-# تطبيع الحروف الداخلية لتسهيل مطابقة الكلمات والقواعد
 def normalize_for_rules(text):
     t = str(text).lower()
     t = re.sub(r"[أإآ]", "ا", t)
     t = re.sub(r"ة", "ه", t)
     t = re.sub(r"ى", "ي", t)
-    t = re.sub(r"(.)\1{2,}", r"\1\1", t)  # تقليل تكرار الحروف المبالغ فيه مثل "كثيييير"
+    t = re.sub(r"(.)\1{2,}", r"\1\1", t)
     return t
 
 
-# 3. تصنيف القطاعات
 SECTORS = [
     (
         [
@@ -150,12 +146,15 @@ def assign_precise_sector(text):
     )
 
 
-# 4. تحديد الأولوية
 URGENT_KEYWORDS = [
     "خصم",
     "سرقه",
+    "سيء",
+    "سيئ",
     "سيء جدا",
     "سيئ جدا",
+    "طعمه سيء",
+    "طعمه سيئ",
     "فاشل",
     "تاخير",
     "متاخر",
@@ -189,8 +188,31 @@ def assign_priority(rating, cleaned_text):
     return "منخفض (Low)"
 
 
-# واجهة المستخدم
-st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
+def render_card(title, value, subtext=""):
+    sub_html = (
+        f'<div style="font-size:14px; color:#cbd5e1; margin-top:6px;">{subtext}</div>'
+        if subtext
+        else ""
+    )
+    return f"""
+    <div style="
+        background-color:#1e293b;
+        border:1px solid #334155;
+        border-radius:12px;
+        padding:16px 18px;
+        margin-bottom:10px;
+        white-space:normal;
+        word-wrap:break-word;
+        overflow-wrap:break-word;
+    ">
+        <div style="font-size:14px; color:#94a3b8; margin-bottom:8px;">{title}</div>
+        <div style="font-size:22px; font-weight:700; color:#f8fafc; line-height:1.45;">{value}</div>
+        {sub_html}
+    </div>
+    """
+
+
+st.title("📊 نظام مُنجِد لتحليل وتصنيف الشكاوى")
 st.write("أدخل نص التعليق أو الشكوى لتحديد التقييم المتوقع، القطاع، ومستوى الأولوية.")
 
 user_input = st.text_area(
@@ -211,16 +233,29 @@ if st.button("تحليل التعليق"):
         pred_rating = model.predict(features)[0]
         priority = assign_priority(pred_rating, cleaned_text)
 
-        confidence_text = ""
+        confidence_sub = ""
         if hasattr(model, "predict_proba"):
             probs = model.predict_proba(features)[0]
             max_prob = max(probs) * 100
-            confidence_text = f" (ثقة النموذج: {max_prob:.1f}%)"
+            confidence_sub = f"ثقة النموذج: {max_prob:.1f}%"
 
         st.subheader("نتائج التحليل:")
-        col1, col2, col3 = st.columns(3)
-        col1.metric("التقييم المتوقع", f"{pred_rating}{confidence_text}")
-        col2.metric("القطاع", sector)
-        col3.metric("الأولوية", priority.split(" (")[0])
+        col1, col2, col3 = st.columns([1.2, 1.5, 1])
+
+        with col1:
+            st.markdown(
+                render_card("التقييم المتوقع", str(pred_rating), confidence_sub),
+                unsafe_allow_html=True,
+            )
+        with col2:
+            st.markdown(
+                render_card("القطاع", sector),
+                unsafe_allow_html=True,
+            )
+        with col3:
+            st.markdown(
+                render_card("الأولوية", priority.split(" (")[0]),
+                unsafe_allow_html=True,
+            )
 
         st.info(f"**النص بعد التنظيف:** {cleaned_text}")
