@@ -8,6 +8,8 @@ st.set_page_config(
     page_icon="📊",
     layout="centered",
 )
+
+
 @st.cache_resource
 def load_assets():
     model = joblib.load("munjid_model.pkl")
@@ -17,7 +19,7 @@ def load_assets():
 
 model, vectorizer = load_assets()
 
-# 1. توطين أسماء التطبيقات
+# 1. توطين أسماء التطبيقات والمنصات
 APP_REPLACEMENTS = {
     "توترز": "طلبات",
     "توتيرز": "كريم",
@@ -33,14 +35,23 @@ def replace_foreign_apps(text):
     return t
 
 
-# 2. تنظيف النصوص العربية
+# 2. تنظيف النص للنموذج (قريب من تنظيف التدريب)
 def clean_arabic_text_remove_emojis(text):
     if pd.isna(text) or not text:
         return ""
     t = re.sub(r"[\u064b-\u0652]|http\S+|www\S+", "", str(text))
-    return re.sub(
-        r"\s+", " ", re.sub(r"[^\w\s\u0600-\u06FF.,!?;:()\-]+", " ", t)
-    ).strip()
+    t = re.sub(r"[^\w\s\u0600-\u06FF.,!?;:()\-]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+# تطبيع الحروف الداخلية لتسهيل مطابقة الكلمات والقواعد
+def normalize_for_rules(text):
+    t = str(text).lower()
+    t = re.sub(r"[أإآ]", "ا", t)
+    t = re.sub(r"ة", "ه", t)
+    t = re.sub(r"ى", "ي", t)
+    t = re.sub(r"(.)\1{2,}", r"\1\1", t)  # تقليل تكرار الحروف المبالغ فيه مثل "كثيييير"
+    return t
 
 
 # 3. تصنيف القطاعات
@@ -49,16 +60,20 @@ SECTORS = [
         [
             "نت",
             "النت",
-            "شبكة",
+            "انترنت",
+            "شبكه",
             "اتصال",
             "رصيد",
-            "شريحة",
-            "تغطية",
+            "شريحه",
+            "تغطيه",
             "سيم",
             "خط",
             "اورنج",
             "زين",
-            "ومنية",
+            "امنيه",
+            "ومنيه",
+            "بيفصل",
+            "مقطوع",
         ],
         "شركة اتصالات أردنية",
     ),
@@ -66,28 +81,29 @@ SECTORS = [
         [
             "جهاز",
             "تلفزيون",
-            "شاشة",
+            "شاشه",
             "موبايل",
             "هاتف",
-            "كفالة",
+            "كفاله",
             "تصليح",
-            "سماعة",
+            "سماعه",
             "لابتوب",
+            "شاحن",
         ],
         "متجر أجهزة إلكترونية - إربد",
     ),
     (
         [
             "فندق",
-            "غرفة",
+            "غرفه",
             "غرف",
             "جناح",
-            "إقامة",
+            "اقامه",
             "مسبح",
             "بحر",
             "حجز",
             "افطار",
-            "خدمة الغرف",
+            "خدمه الغرف",
             "شاليه",
         ],
         "فندق 5 نجوم - عمان",
@@ -96,13 +112,14 @@ SECTORS = [
         [
             "سوبرماركت",
             "مول",
-            "بقالة",
-            "جمعية",
+            "بقاله",
+            "جمعيه",
             "سعر",
             "غالي",
             "خصم",
             "اسعار",
-            "سلعة",
+            "سلعه",
+            "منتج",
         ],
         "مول وسوبرماركت تجاري - عمان",
     ),
@@ -111,12 +128,14 @@ SECTORS = [
             "مطعم",
             "مطاعم",
             "ماكدونالدز",
-            "أكل",
+            "اكل",
             "طعام",
-            "وجبة",
-            "شعبية",
+            "وجبه",
+            "شعبيه",
             "فلافل",
             "شاورما",
+            "بارد",
+            "تسمم",
         ],
         "مطعم مأكولات شعبية - وسط البلد",
     ),
@@ -124,42 +143,54 @@ SECTORS = [
 
 
 def assign_precise_sector(text):
-    t = str(text).lower()
+    norm_t = normalize_for_rules(text)
     return next(
-        (label for keys, label in SECTORS if any(k in t for k in keys)),
+        (label for keys, label in SECTORS if any(k in norm_t for k in keys)),
         "تطبيق توصيل طلبات أردني",
     )
 
 
 # 4. تحديد الأولوية
 URGENT_KEYWORDS = [
-    "خصم","بارد"
-    "سرقة",
+    "خصم",
+    "سرقه",
     "سيء جدا",
+    "سيئ جدا",
     "فاشل",
-    "تأخير",
+    "تاخير",
+    "متاخر",
     "بارد",
     "لم يصل",
+    "ما وصل",
     "تسمم",
     "نصب",
-    "خدمة سيئة",
-    "رديئة",
+    "احتيال",
+    "خدمه سيئه",
+    "رديئه",
     "مش شغال",
+    "مو شغال",
     "لا يعمل",
-    "مالح","غالي","مرتفع",
+    "مقطوع",
 ]
 
 
 def assign_priority(rating, cleaned_text):
-    if rating == "positive":
+    norm_t = normalize_for_rules(cleaned_text)
+    rating_str = str(rating).lower()
+
+    if "pos" in rating_str or "ايجابي" in rating_str:
         return "لا تحتاج للمراجعة (No Action Needed)"
-    if rating == "negative" and any(w in str(cleaned_text) for w in URGENT_KEYWORDS):
+
+    if ("neg" in rating_str or "سلبي" in rating_str or rating_str != "positive") and any(
+        w in norm_t for w in URGENT_KEYWORDS
+    ):
         return "عاجل (High Action Required)"
+
     return "منخفض (Low)"
 
 
 # واجهة المستخدم
-st.title("📊 نظام مُنجِد لتحليل وتصنيف الشكاوى ")
+st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
 st.write("أدخل نص التعليق أو الشكوى لتحديد التقييم المتوقع، القطاع، ومستوى الأولوية.")
 
 user_input = st.text_area(
@@ -180,10 +211,16 @@ if st.button("تحليل التعليق"):
         pred_rating = model.predict(features)[0]
         priority = assign_priority(pred_rating, cleaned_text)
 
+        confidence_text = ""
+        if hasattr(model, "predict_proba"):
+            probs = model.predict_proba(features)[0]
+            max_prob = max(probs) * 100
+            confidence_text = f" (ثقة النموذج: {max_prob:.1f}%)"
+
         st.subheader("نتائج التحليل:")
         col1, col2, col3 = st.columns(3)
-        col1.metric("التقييم المتوقع", str(pred_rating))
-        col2.metric("القطاع    ", sector)
+        col1.metric("التقييم المتوقع", f"{pred_rating}{confidence_text}")
+        col2.metric("القطاع", sector)
         col3.metric("الأولوية", priority.split(" (")[0])
 
         st.info(f"**النص بعد التنظيف:** {cleaned_text}")
