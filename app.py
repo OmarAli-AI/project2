@@ -142,6 +142,15 @@ SECTORS = [
     ),
 ]
 
+
+def assign_precise_sector(text):
+    norm_t = normalize_for_rules(text)
+    return next(
+        (label for keys, label in SECTORS if any(k in norm_t for k in keys)),
+        "تطبيق توصيل طلبات أردني",
+    )
+
+
 URGENT_KEYWORDS = [
     "خصم",
     "سرقه",
@@ -172,14 +181,22 @@ URGENT_KEYWORDS = [
     "خربان",
 ]
 
-STRONG_COMPLAINT_WORDS = ["مستعمل", "مفتوح", "مكسور", "خربان", "تسمم", "نصب", "سرقه", "احتيال"]
+STRONG_COMPLAINT_WORDS = [
+    "مستعمل",
+    "مفتوح",
+    "مكسور",
+    "خربان",
+    "تسمم",
+    "نصب",
+    "سرقه",
+    "احتيال",
+]
 
 
 def assign_priority(rating, cleaned_text):
     norm_t = normalize_for_rules(cleaned_text)
     rating_str = str(rating).lower()
 
-    # إذا كان هناك شكوى واضحة جداً مثل جهاز مستعمل أو مفتوح أو مكسور
     if any(w in norm_t for w in STRONG_COMPLAINT_WORDS):
         return "عاجل (High Action Required)"
 
@@ -192,6 +209,8 @@ def assign_priority(rating, cleaned_text):
         return "عاجل (High Action Required)"
 
     return "منخفض (Low)"
+
+
 def render_card(title, value, subtext=""):
     sub_html = (
         f'<div style="font-size:14px; color:#cbd5e1; margin-top:6px;">{subtext}</div>'
@@ -216,7 +235,7 @@ def render_card(title, value, subtext=""):
     """
 
 
-st.title("📊 نظام مُنجِد لتحليل وتصنيف الشكاوى")
+st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
 st.write("أدخل نص التعليق أو الشكوى لتحديد التقييم المتوقع، القطاع، ومستوى الأولوية.")
 
 user_input = st.text_area(
