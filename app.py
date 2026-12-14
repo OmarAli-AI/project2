@@ -51,6 +51,20 @@ def normalize_for_rules(text):
     return t
 
 
+def is_unclear_or_gibberish(text):
+    words = re.findall(r"[\u0600-\u06FFa-zA-Z]+", str(text))
+    if not words:
+        return True, "النص المدخل لا يحتوي على كلمات واضحة؛ يرجى كتابة تعليق أو شكوى مفهومة."
+
+    if any(len(w) > 12 for w in words):
+        return (
+            True,
+            "يبدو أن النص يحتوي على كلمة أو سلسلة أحرف طويلة غير واضحة أو عشوائية؛ يرجى إدخال نص مفهوم.",
+        )
+
+    return False, ""
+
+
 SECTORS = [
     (
         [
@@ -269,35 +283,40 @@ if st.button("تحليل التعليق"):
     else:
         localized_text = replace_foreign_apps(user_input)
         cleaned_text = clean_arabic_text_remove_emojis(localized_text)
-        sector = assign_precise_sector(cleaned_text)
 
-        features = vectorizer.transform([cleaned_text])
-        pred_rating = model.predict(features)[0]
-        priority = assign_priority(pred_rating, cleaned_text)
+        is_unclear, unclear_msg = is_unclear_or_gibberish(cleaned_text)
+        if is_unclear:
+            st.warning(unclear_msg)
+        else:
+            sector = assign_precise_sector(cleaned_text)
 
-        confidence_sub = ""
-        if hasattr(model, "predict_proba"):
-            probs = model.predict_proba(features)[0]
-            max_prob = max(probs) * 100
-            confidence_sub = f"ثقة النموذج: {max_prob:.1f}%"
+            features = vectorizer.transform([cleaned_text])
+            pred_rating = model.predict(features)[0]
+            priority = assign_priority(pred_rating, cleaned_text)
 
-        st.subheader("نتائج التحليل:")
-        col1, col2, col3 = st.columns([1.2, 1.5, 1])
+            confidence_sub = ""
+            if hasattr(model, "predict_proba"):
+                probs = model.predict_proba(features)[0]
+                max_prob = max(probs) * 100
+                confidence_sub = f"ثقة النموذج: {max_prob:.1f}%"
 
-        with col1:
-            st.markdown(
-                render_card("التقييم المتوقع", str(pred_rating), confidence_sub),
-                unsafe_allow_html=True,
-            )
-        with col2:
-            st.markdown(
-                render_card("القطاع", sector),
-                unsafe_allow_html=True,
-            )
-        with col3:
-            st.markdown(
-                render_card("الأولوية", priority.split(" (")[0]),
-                unsafe_allow_html=True,
-            )
+            st.subheader("نتائج التحليل:")
+            col1, col2, col3 = st.columns([1.2, 1.5, 1])
 
-        st.info(f"**النص بعد التنظيف:** {cleaned_text}")
+            with col1:
+                st.markdown(
+                    render_card("التقييم المتوقع", str(pred_rating), confidence_sub),
+                    unsafe_allow_html=True,
+                )
+            with col2:
+                st.markdown(
+                    render_card("القطاع", sector),
+                    unsafe_allow_html=True,
+                )
+            with col3:
+                st.markdown(
+                    render_card("الأولوية", priority.split(" (")[0]),
+                    unsafe_allow_html=True,
+                )
+
+            st.info(f"**النص بعد التنظيف:** {cleaned_text}")
