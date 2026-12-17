@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import datetime
 import altair as alt
@@ -11,6 +12,8 @@ st.set_page_config(
     layout="wide",
 )
 
+DATASET_PATH = "complaints_dataset.csv"
+
 
 @st.cache_resource
 def load_assets():
@@ -19,7 +22,54 @@ def load_assets():
     return model, vectorizer
 
 
+@st.cache_data
+def load_dataset(path: str):
+    if not os.path.exists(path):
+        return None, None
+    try:
+        if path.lower().endswith((".xlsx", ".xls")):
+            df = pd.read_excel(path)
+        else:
+            df = pd.read_csv(path)
+    except Exception:
+        return None, None
+
+    if df is None or df.empty:
+        return None, None
+
+    preferred_cols = [
+        "text",
+        "review",
+        "comment",
+        "complaint",
+        "content",
+        "message",
+        "النص",
+        "التعليق",
+        "الشكوى",
+    ]
+    text_col = next((c for c in preferred_cols if c in df.columns), None)
+    if text_col is None:
+        obj_cols = [
+            c
+            for c in df.columns
+            if df[c].dtype == "object" or str(df[c].dtype).startswith("string")
+        ]
+        text_col = obj_cols[0] if obj_cols else None
+
+    if text_col is None:
+        return None, None
+
+    cleaned_series = df[text_col].dropna().astype(str).str.strip()
+    cleaned_series = cleaned_series[cleaned_series != ""]
+    if cleaned_series.empty:
+        return None, None
+
+    return df.loc[cleaned_series.index].copy(), text_col
+
+
 model, vectorizer = load_assets()
+dataset_df, dataset_text_col = load_dataset(DATASET_PATH)
 
 APP_REPLACEMENTS = {
     "توترز": "طلبات",
@@ -163,6 +213,20 @@ def assign_priority(rating, cleaned_text):
     return "منخفض (Low)"
 
 
+def pick_random_dataset_comment(df: pd.DataFrame, text_col: str, sector: str | None):
+    pool = df
+    sector_col = next(
+        (c for c in ["sector", "company", "القطاع", "القسم"] if c in df.columns),
+        None,
+    )
+    if sector and sector_col:
+        matched = df[df[sector_col].astype(str).str.strip() == sector]
+        if not matched.empty:
+            pool = matched
+    sampled_row = pool.sample(n=1).iloc[0]
+    return str(sampled_row[text_col]).strip()
+
+
 def render_card(title, value, subtext=""):
     sub_html = (
         f'<div style="font-size:14px; color:#cbd5e1; margin-top:6px;">{subtext}</div>'
@@ -237,6 +301,10 @@ if "session_finished" not in st.session_state:
     st.session_state.session_finished = False
 if "last_result" not in st.session_state:
     st.session_state.last_result = None
+if "comment_draft" not in st.session_state:
+    st.session_state.comment_draft = ""
+if "input_mode" not in st.session_state:
+    st.session_state.input_mode = "كتابة تعليق"
 
 st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
 
@@ -257,6 +325,7 @@ if current_total > 0:
                 st.session_state.step = 1
                 st.session_state.selected_sector = None
                 st.session_state.selected_service = None
+                st.session_state.comment_draft = ""
                 st.rerun()
         with act_col2:
             if not st.session_state.session_finished:
@@ -297,6 +366,7 @@ else:
             with cols[i % 2]:
                 if st.button(service, key=f"srv_{i}", use_container_width=True):
                     st.session_state.selected_service = service
+                    st.session_state.comment_draft = ""
                     st.session_state.step = 3
                     st.rerun()
 
@@ -309,13 +379,36 @@ else:
         st.info(
             f"**القطاع:** {st.session_state.selected_sector}  |  **الخدمة:** {st.session_state.selected_service}"
         )
-        st.subheader("3. اكتب نص الشكوى أو التعليق:")
+        st.subheader("3. اختر طريقة إدخال التعليق:")
+
+        chosen_mode = st.radio(
+            "طريقة الإدخال:",
+            options=["كتابة تعليق", "تعليق عشوائي من الداتا سيت"],
+            horizontal=True,
+            key="radio_input_mode",
+        )
+        st.session_state.input_mode = chosen_mode
+
+        if chosen_mode == "تعليق عشوائي من الداتا سيت":
+            if dataset_df is not None and dataset_text_col is not None:
+                if st.button("🎲 سحب تعليق عشوائي من الداتا سيت", use_container_width=False):
+                    st.session_state.comment_draft = pick_random_dataset_comment(
+                        dataset_df, dataset_text_col, st.session_state.selected_sector
+                    )
+                    st.rerun()
+            else:
+                st.warning(
+                    f"لم يتم العثور على ملف الداتا سيت ({DATASET_PATH}) أو لا يحتوي على عمود نصي صالح. "
+                    "يمكنك كتابة التعليق يدوياً أو وضع الملف بنفس الاسم بجانب الكود."
+                )
 
         user_input = st.text_area(
             "نص التعليق:",
+            value=st.session_state.comment_draft,
             placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
             height=130,
         )
+        st.session_state.comment_draft = user_input
 
         btn_col1, btn_col2, btn_col3 = st.columns([1.2, 1.2, 1.2])
         with btn_col1:
@@ -368,6 +461,7 @@ else:
                         **result_obj,
                         "confidence_sub": confidence_sub,
                     }
+                    st.session_state.comment_draft = ""
                     st.rerun()
 
 # عرض بطاقات آخر شكوى تم تحليلها (التقسيمة الكاملة)
@@ -494,5 +588,6 @@ else:
             st.session_state.complaints_log = []
             st.session_state.last_result = None
             st.session_state.session_finished = False
+            st.session_state.comment_draft = ""
             st.session_state.step = 1
             st.rerun()
