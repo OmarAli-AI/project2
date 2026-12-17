@@ -26,6 +26,48 @@ APP_REPLACEMENTS = {
     "جاهز": "كريم",
 }
 
+SECTOR_SERVICES = {
+    "تطبيق توصيل طلبات أردني": [
+        "التوصيل والمناديب",
+        "حالة الطلب والتأخير",
+        "الدفع والخصومات",
+        "خدمة العملاء",
+    ],
+    "شركة اتصالات أردنية": [
+        "الإنترنت والتغطية",
+        "الرصيد والباقات والفواتير",
+        "الخطوط والشرائح",
+        "خدمة العملاء",
+    ],
+    "متجر أجهزة إلكترونية - إربد": [
+        "جودة الجهاز وحالته",
+        "الكفالة والصيانة",
+        "الأسعار والعروض",
+        "خدمة العملاء",
+    ],
+    "فندق 5 نجوم - عمان": [
+        "الغرف والمرافق",
+        "الحجز والاستقبال",
+        "المطعم والإفطار",
+        "خدمة الغرف والنظافة",
+    ],
+    "مول وسوبرماركت تجاري - عمان": [
+        "المنتجات والأسعار",
+        "الكاشير والممرات",
+        "النظافة والمرافق",
+        "خدمة العملاء",
+    ],
+    "ماكدونالدز الأردن": [
+        "الأكل والوجبات",
+        "خدمة العملاء",
+        "المكان والنظافة",
+        "الطلبات والتوصيل",
+    ],
+}
+
+AUTO_SECTOR_OPTION = "تحديد تلقائي حسب النص"
+SECTOR_CHOICES = list(SECTOR_SERVICES.keys()) + [AUTO_SECTOR_OPTION]
+
 
 def replace_foreign_apps(text):
     t = str(text)
@@ -98,7 +140,6 @@ SECTORS = [
             "سيم",
             "خط",
             "اورنج",
-            "زين",
             "امنيه",
             "ومنيه",
             "بيفصل",
@@ -159,9 +200,10 @@ SECTORS = [
     ),
     (
         [
+            "ماكدونالدز",
+            "ماك",
             "مطعم",
             "مطاعم",
-            "ماكدونالدز",
             "اكل",
             "طعام",
             "وجبه",
@@ -171,13 +213,16 @@ SECTORS = [
             "بارد",
             "تسمم",
         ],
-        "مطعم مأكولات شعبية - وسط البلد",
+        "ماكدونالدز الأردن",
     ),
 ]
 
 
 def assign_precise_sector(text):
     norm_t = normalize_for_rules(text)
+    words = set(norm_t.split())
+    if "زين" in words or "شركه زين" in norm_t:
+        return "شركة اتصالات أردنية"
     return next(
         (label for keys, label in SECTORS if any(k in norm_t for k in keys)),
         "تطبيق توصيل طلبات أردني",
@@ -262,17 +307,41 @@ def render_card(title, value, subtext=""):
         overflow-wrap:break-word;
     ">
         <div style="font-size:14px; color:#94a3b8; margin-bottom:8px;">{title}</div>
-        <div style="font-size:22px; font-weight:700; color:#f8fafc; line-height:1.45;">{value}</div>
+        <div style="font-size:21px; font-weight:700; color:#f8fafc; line-height:1.45;">{value}</div>
         {sub_html}
     </div>
     """
 
 
 st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
-st.write("أدخل نص التعليق أو الشكوى لتحديد التقييم المتوقع، القطاع، ومستوى الأولوية.")
+st.write("اختر القطاع والخدمة أولاً، ثم أدخل نص التعليق أو الشكوى لتحليل التقييم وتحديد الأولوية.")
+
+step1_col, step2_col = st.columns(2)
+
+with step1_col:
+    selected_sector = st.selectbox(
+        "1. اختر القطاع المطلوب تقديم الشكوى عليه:",
+        options=SECTOR_CHOICES,
+    )
+
+with step2_col:
+    if selected_sector == AUTO_SECTOR_OPTION:
+        service_options = [
+            "الخدمة أو المنتج الرئيسي",
+            "خدمة العملاء",
+            "الفواتير والمدفوعات",
+            "المكان أو التوصيل",
+        ]
+    else:
+        service_options = SECTOR_SERVICES[selected_sector]
+
+    selected_service = st.selectbox(
+        "2. حدد الخدمة أو القسم المرتبط بالشكوى:",
+        options=service_options,
+    )
 
 user_input = st.text_area(
-    "نص التعليق:",
+    "3. نص التعليق أو الشكوى:",
     placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
     height=130,
 )
@@ -288,7 +357,11 @@ if st.button("تحليل التعليق"):
         if is_unclear:
             st.warning(unclear_msg)
         else:
-            sector = assign_precise_sector(cleaned_text)
+            final_sector = (
+                assign_precise_sector(cleaned_text)
+                if selected_sector == AUTO_SECTOR_OPTION
+                else selected_sector
+            )
 
             features = vectorizer.transform([cleaned_text])
             pred_rating = model.predict(features)[0]
@@ -301,7 +374,7 @@ if st.button("تحليل التعليق"):
                 confidence_sub = f"ثقة النموذج: {max_prob:.1f}%"
 
             st.subheader("نتائج التحليل:")
-            col1, col2, col3 = st.columns([1.2, 1.5, 1])
+            col1, col2, col3, col4 = st.columns([1.1, 1.4, 1.2, 1])
 
             with col1:
                 st.markdown(
@@ -310,13 +383,21 @@ if st.button("تحليل التعليق"):
                 )
             with col2:
                 st.markdown(
-                    render_card("القطاع", sector),
+                    render_card("القطاع", final_sector),
                     unsafe_allow_html=True,
                 )
             with col3:
+                st.markdown(
+                    render_card("الخدمة / القسم", selected_service),
+                    unsafe_allow_html=True,
+                )
+            with col4:
                 st.markdown(
                     render_card("الأولوية", priority.split(" (")[0]),
                     unsafe_allow_html=True,
                 )
 
-            st.info(f"**النص بعد التنظيف:** {cleaned_text}")
+            st.info(
+                f"**ملخص الشكوى:** القطاع ({final_sector}) | الخدمة ({selected_service}) | "
+                f"**النص بعد التنظيف:** {cleaned_text}"
+            )
