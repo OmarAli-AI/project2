@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+import altair as alt
 import joblib
 import pandas as pd
 import streamlit as st
@@ -186,6 +187,43 @@ def render_card(title, value, subtext=""):
     """
 
 
+def make_hbar(series, x_title, y_title, color="#38bdf8"):
+    df_c = series.reset_index()
+    df_c.columns = [y_title, x_title]
+    max_val = int(df_c[x_title].max()) if not df_c.empty else 1
+    tick_max = max(1, max_val)
+    return (
+        alt.Chart(df_c)
+        .mark_bar(cornerRadiusEnd=6, color=color)
+        .encode(
+            x=alt.X(
+                f"{x_title}:Q",
+                title=x_title,
+                axis=alt.Axis(format="d", tickMinStep=1, values=list(range(0, tick_max + 1))),
+                scale=alt.Scale(domain=[0, tick_max]),
+            ),
+            y=alt.Y(f"{y_title}:N", sort="-x", title=y_title),
+            tooltip=[y_title, alt.Tooltip(f"{x_title}:Q", format="d")],
+        )
+        .properties(height=230)
+    )
+
+
+def make_donut(series, label_col):
+    df_d = series.reset_index()
+    df_d.columns = [label_col, "العدد"]
+    return (
+        alt.Chart(df_d)
+        .mark_arc(innerRadius=52, outerRadius=92)
+        .encode(
+            theta=alt.Theta("العدد:Q"),
+            color=alt.Color(f"{label_col}:N", legend=alt.Legend(title=label_col)),
+            tooltip=[label_col, alt.Tooltip("العدد:Q", format="d")],
+        )
+        .properties(height=230)
+    )
+
+
 # تهيئة حالة التطبيق
 if "step" not in st.session_state:
     st.session_state.step = 1
@@ -360,7 +398,7 @@ if st.session_state.last_result:
     st.info(f"**النص بعد التنظيف:** {lr['النص بعد التنظيف']}")
 
 # =========================================================
-# القسم الثاني: اللوحة المباشرة (Live Dashboard) في نفس الصفحة
+# القسم الثاني: اللوحة المباشرة (Live Dashboard) بعناصر متنوعة
 # =========================================================
 st.divider()
 st.header("📈 اللوحة المباشرة للشكاوى")
@@ -405,22 +443,39 @@ else:
         & df_log["الأولوية"].isin(priority_filter)
     ]
 
-    ch1, ch2, ch3, ch4 = st.columns(4)
-    with ch1:
-        st.markdown("**حسب القطاع**")
-        st.bar_chart(filtered_df["القطاع"].value_counts())
+    row1_c1, row1_c2 = st.columns(2)
+    with row1_c1:
+        with st.container(border=True):
+            st.markdown("**🏢 توزيع الشكاوى حسب القطاع (أعمدة أفقية)**")
+            st.altair_chart(
+                make_hbar(filtered_df["القطاع"].value_counts(), "عدد الشكاوى", "القطاع", "#38bdf8"),
+                use_container_width=True,
+            )
 
-    with ch2:
-        st.markdown("**حسب الخدمة / القسم**")
-        st.bar_chart(filtered_df["الخدمة"].value_counts())
+    with row1_c2:
+        with st.container(border=True):
+            st.markdown("**🛠️ توزيع الشكاوى حسب الخدمة / القسم (أعمدة أفقية)**")
+            st.altair_chart(
+                make_hbar(filtered_df["الخدمة"].value_counts(), "عدد الشكاوى", "الخدمة", "#a78bfa"),
+                use_container_width=True,
+            )
 
-    with ch3:
-        st.markdown("**حسب التقييم المتوقع**")
-        st.bar_chart(filtered_df["التقييم المتوقع"].value_counts())
+    row2_c1, row2_c2 = st.columns(2)
+    with row2_c1:
+        with st.container(border=True):
+            st.markdown("**💬 نسبة التقييم المتوقع (مخطط حلقي Donut)**")
+            st.altair_chart(
+                make_donut(filtered_df["التقييم المتوقع"].value_counts(), "التقييم المتوقع"),
+                use_container_width=True,
+            )
 
-    with ch4:
-        st.markdown("**حسب الأولوية**")
-        st.bar_chart(filtered_df["الأولوية"].value_counts())
+    with row2_c2:
+        with st.container(border=True):
+            st.markdown("**🚨 توزيع الأولويات (أعمدة أفقية)**")
+            st.altair_chart(
+                make_hbar(filtered_df["الأولوية"].value_counts(), "عدد الشكاوى", "الأولوية", "#f97316"),
+                use_container_width=True,
+            )
 
     st.subheader("سجل الشكاوى التفصيلي (التقسيمة الكاملة)")
     st.dataframe(filtered_df, use_container_width=True, hide_index=True)
