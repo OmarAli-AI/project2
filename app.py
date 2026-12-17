@@ -186,7 +186,7 @@ def render_card(title, value, subtext=""):
     """
 
 
-# تهيئة حالة التنقل وسجل الشكاوى
+# تهيئة حالة التطبيق
 if "step" not in st.session_state:
     st.session_state.step = 1
 if "selected_sector" not in st.session_state:
@@ -195,110 +195,268 @@ if "selected_service" not in st.session_state:
     st.session_state.selected_service = None
 if "complaints_log" not in st.session_state:
     st.session_state.complaints_log = []
+if "target_count" not in st.session_state:
+    st.session_state.target_count = 10
+if "session_finished" not in st.session_state:
+    st.session_state.session_finished = False
+if "last_result" not in st.session_state:
+    st.session_state.last_result = None
 
 st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
 
 # =========================================================
-# القسم الأول: مسار تقديم الشكوى بالأزرار والخطوات
+# شريط التحكم في عدد الشكاوى وإنهاء/استكمال الجلسة
 # =========================================================
-if st.session_state.step == 1:
-    st.subheader("1. اختر القطاع الذي تريد تقديم الشكوى عليه:")
-    sector_list = list(SECTOR_SERVICES.keys())
-    cols = st.columns(2)
-    for i, sector in enumerate(sector_list):
-        with cols[i % 2]:
-            if st.button(sector, key=f"sec_{i}", use_container_width=True):
-                st.session_state.selected_sector = sector
-                st.session_state.selected_service = None
+with st.container(border=True):
+    ctrl1, ctrl2, ctrl3, ctrl4 = st.columns([1.4, 1.4, 1.2, 1.2])
+    with ctrl1:
+        use_limit = st.checkbox("تحديد عدد مستهدف للشكاوى", value=True)
+    with ctrl2:
+        if use_limit:
+            st.session_state.target_count = st.number_input(
+                "عدد الشكاوى المطلوب:",
+                min_value=1,
+                max_value=500,
+                value=int(st.session_state.target_count),
+                step=1,
+            )
+    with ctrl3:
+        current_total = len(st.session_state.complaints_log)
+        if use_limit:
+            st.metric("التقدم", f"{current_total} / {st.session_state.target_count}")
+        else:
+            st.metric("عدد الشكاوى المدخلة", current_total)
+    with ctrl4:
+        st.write("")
+        if not st.session_state.session_finished:
+            if st.button("⏹️ إنهاء وعرض الملخص", use_container_width=True):
+                st.session_state.session_finished = True
+                st.rerun()
+        else:
+            if st.button("▶️ استكمال إضافة شكاوى", use_container_width=True):
+                st.session_state.session_finished = False
+                st.rerun()
+
+    if use_limit and st.session_state.target_count > 0:
+        progress_ratio = min(current_total / st.session_state.target_count, 1.0)
+        st.progress(progress_ratio)
+
+# =========================================================
+# القسم الأول: مسار تقديم الشكوى بالأزرار (يتوقف عند الإنهاء أو اكتمال العدد)
+# =========================================================
+reached_limit = use_limit and len(st.session_state.complaints_log) >= st.session_state.target_count
+
+if st.session_state.session_finished:
+    st.success("تم إنهاء جلسة إدخال الشكاوى. يمكنك مراجعة الداشبورد والتقسيمة الكاملة بالأسفل، أو الضغط على (استكمال إضافة شكاوى) في أي وقت.")
+elif reached_limit:
+    st.success(
+        f"تم الوصول للعدد المطلوب ({st.session_state.target_count} شكوى). "
+        "يمكنك رفع العدد المطلوب من الأعلى إذا أردت إضافة شكاوى أخرى، أو مراجعة الداشبورد بالأسفل."
+    )
+else:
+    if st.session_state.step == 1:
+        st.subheader("1. اختر القطاع الذي تريد تقديم الشكوى عليه:")
+        sector_list = list(SECTOR_SERVICES.keys())
+        cols = st.columns(2)
+        for i, sector in enumerate(sector_list):
+            with cols[i % 2]:
+                if st.button(sector, key=f"sec_{i}", use_container_width=True):
+                    st.session_state.selected_sector = sector
+                    st.session_state.selected_service = None
+                    st.session_state.step = 2
+                    st.rerun()
+
+    elif st.session_state.step == 2:
+        st.info(f"**القطاع المختار:** {st.session_state.selected_sector}")
+        st.subheader("2. اختر الخدمة أو القسم المرتبط بالشكوى:")
+
+        services = SECTOR_SERVICES[st.session_state.selected_sector]
+        cols = st.columns(2)
+        for i, service in enumerate(services):
+            with cols[i % 2]:
+                if st.button(service, key=f"srv_{i}", use_container_width=True):
+                    st.session_state.selected_service = service
+                    st.session_state.step = 3
+                    st.rerun()
+
+        st.write("")
+        if st.button("⬅️ رجوع لاختيار القطاع"):
+            st.session_state.step = 1
+            st.rerun()
+
+    elif st.session_state.step == 3:
+        st.info(
+            f"**القطاع:** {st.session_state.selected_sector}  |  **الخدمة:** {st.session_state.selected_service}"
+        )
+        st.subheader("3. اكتب نص الشكوى أو التعليق:")
+
+        user_input = st.text_area(
+            "نص التعليق:",
+            placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
+            height=130,
+        )
+
+        btn_col1, btn_col2, btn_col3 = st.columns([1.2, 1.2, 1.2])
+        with btn_col1:
+            analyze_clicked = st.button("تحليل وتسجيل الشكوى", use_container_width=True)
+        with btn_col2:
+            if st.button("⬅️ رجوع للخدمات", use_container_width=True):
                 st.session_state.step = 2
                 st.rerun()
-
-elif st.session_state.step == 2:
-    st.info(f"**القطاع المختار:** {st.session_state.selected_sector}")
-    st.subheader("2. اختر الخدمة أو القسم المرتبط بالشكوى:")
-
-    services = SECTOR_SERVICES[st.session_state.selected_sector]
-    cols = st.columns(2)
-    for i, service in enumerate(services):
-        with cols[i % 2]:
-            if st.button(service, key=f"srv_{i}", use_container_width=True):
-                st.session_state.selected_service = service
-                st.session_state.step = 3
+        with btn_col3:
+            if st.button("🔄 شكوى جديدة", use_container_width=True):
+                st.session_state.step = 1
+                st.session_state.selected_sector = None
+                st.session_state.selected_service = None
                 st.rerun()
 
-    st.write("")
-    if st.button("⬅️ رجوع لاختيار القطاع"):
-        st.session_state.step = 1
-        st.rerun()
-
-elif st.session_state.step == 3:
-    st.info(
-        f"**القطاع:** {st.session_state.selected_sector}  |  **الخدمة:** {st.session_state.selected_service}"
-    )
-    st.subheader("3. اكتب نص الشكوى أو التعليق:")
-
-    user_input = st.text_area(
-        "نص التعليق:",
-        placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
-        height=130,
-    )
-
-    btn_col1, btn_col2, btn_col3 = st.columns([1.2, 1.2, 1.2])
-    with btn_col1:
-        analyze_clicked = st.button("تحليل التعليق", use_container_width=True)
-    with btn_col2:
-        if st.button("⬅️ رجوع للخدمات", use_container_width=True):
-            st.session_state.step = 2
-            st.rerun()
-    with btn_col3:
-        if st.button("🔄 شكوى جديدة", use_container_width=True):
-            st.session_state.step = 1
-            st.session_state.selected_sector = None
-            st.session_state.selected_service = None
-            st.rerun()
-
-    if analyze_clicked:
-        if not user_input.strip():
-            st.warning("الرجاء إدخال نص التعليق أولاً.")
-        else:
-            localized_text = replace_foreign_apps(user_input)
-            cleaned_text = clean_arabic_text_remove_emojis(localized_text)
-
-            is_unclear, unclear_msg = is_unclear_or_gibberish(cleaned_text)
-            if is_unclear:
-                st.warning(unclear_msg)
+        if analyze_clicked:
+            if not user_input.strip():
+                st.warning("الرجاء إدخال نص التعليق أولاً.")
             else:
-                features = vectorizer.transform([cleaned_text])
-                pred_rating = str(model.predict(features)[0])
-                priority_full = assign_priority(pred_rating, cleaned_text)
-                priority_short = priority_full.split(" (")[0]
+                localized_text = replace_foreign_apps(user_input)
+                cleaned_text = clean_arabic_text_remove_emojis(localized_text)
 
-                confidence_val = None
-                confidence_sub = ""
-                if hasattr(model, "predict_proba"):
-                    probs = model.predict_proba(features)[0]
-                    confidence_val = round(float(max(probs) * 100), 1)
-                    confidence_sub = f"ثقة النموذج: {confidence_val:.1f}%"
+                is_unclear, unclear_msg = is_unclear_or_gibberish(cleaned_text)
+                if is_unclear:
+                    st.warning(unclear_msg)
+                else:
+                    features = vectorizer.transform([cleaned_text])
+                    pred_rating = str(model.predict(features)[0])
+                    priority_full = assign_priority(pred_rating, cleaned_text)
+                    priority_short = priority_full.split(" (")[0]
 
-                # حفظ الشكوى في سجل الجلسة لتحديث الداشبورد مباشرة بالأسفل
-                st.session_state.complaints_log.append(
-                    {
+                    confidence_val = None
+                    confidence_sub = ""
+                    if hasattr(model, "predict_proba"):
+                        probs = model.predict_proba(features)[0]
+                        confidence_val = round(float(max(probs) * 100), 1)
+                        confidence_sub = f"ثقة النموذج: {confidence_val:.1f}%"
+
+                    result_obj = {
                         "الوقت": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                         "القطاع": st.session_state.selected_sector,
                         "الخدمة": st.session_state.selected_service,
-                        "التقييم": pred_rating,
+                        "التقييم المتوقع": pred_rating,
                         "الأولوية": priority_short,
                         "الثقة (%)": confidence_val,
                         "النص الأصلي": user_input.strip(),
                         "النص بعد التنظيف": cleaned_text,
                     }
-                )
 
-                st.subheader("نتيجة آخر شكوى:")
-                col1, col2, col3, col4 = st.columns([1.1, 1.4, 1.2, 1])
+                    st.session_state.complaints_log.append(result_obj)
+                    st.session_state.last_result = {
+                        **result_obj,
+                        "confidence_sub": confidence_sub,
+                    }
+                    st.rerun()
 
-                with col1:
-                    st.markdown(
-                        render_card("التقييم المتوقع", pred_rating, confidence_sub),
-                        unsafe_allow_html=True,
-                    )
+# عرض بطاقات آخر شكوى تم تحليلها (بنفس الشكل الأول)
+if st.session_state.last_result:
+    lr = st.session_state.last_result
+    st.subheader("نتائج تحليل آخر شكوى (التقسيمة الكاملة):")
+    col1, col2, col3, col4 = st.columns([1.1, 1.4, 1.2, 1])
+    with col1:
+        st.markdown(
+            render_card("التقييم المتوقع", lr["التقييم المتوقع"], lr["confidence_sub"]),
+            unsafe_allow_html=True,
+        )
+    with col2:
+        st.markdown(
+            render_card("القطاع", lr["القطاع"]),
+            unsafe_allow_html=True,
+        )
+    with col3:
+        st.markdown(
+            render_card("الخدمة / القسم", lr["الخدمة"]),
+            unsafe_allow_html=True,
+        )
+    with col4:
+        st.markdown(
+            render_card("الأولوية", lr["الأولوية"]),
+            unsafe_allow_html=True,
+        )
+    st.info(f"**النص بعد التنظيف:** {lr['النص بعد التنظيف']}")
+
+# =========================================================
+# القسم الثاني: اللوحة المباشرة (Live Dashboard) في نفس الصفحة
+# =========================================================
+st.divider()
+st.header("📈 اللوحة المباشرة للشكاوى")
+
+log_data = st.session_state.complaints_log
+if not log_data:
+    st.info("لم يتم تسجيل أي شكوى بعد. بمجرد إضافة أول شكوى بالأعلى ستظهر الأرقام والرسوم البيانية هنا مباشرة.")
+else:
+    df_log = pd.DataFrame(log_data)
+
+    total_count = len(df_log)
+    urgent_count = int((df_log["الأولوية"] == "عاجل").sum())
+    neg_count = int(
+        df_log["التقييم المتوقع"].astype(str).str.lower().str.contains("neg|سلبي").sum()
+    )
+    active_sectors = int(df_log["القطاع"].nunique())
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("إجمالي الشكاوى", total_count)
+    k2.metric("شكاوى عاجلة", urgent_count)
+    k3.metric("تقييمات سلبية", neg_count)
+    k4.metric("القطاعات النشطة", active_sectors)
+
+    st.write("")
+
+    f1, f2 = st.columns(2)
+    with f1:
+        sector_filter = st.multiselect(
+            "تصفية حسب القطاع:",
+            options=sorted(df_log["القطاع"].unique()),
+            default=sorted(df_log["القطاع"].unique()),
+        )
+    with f2:
+        priority_filter = st.multiselect(
+            "تصفية حسب الأولوية:",
+            options=sorted(df_log["الأولوية"].unique()),
+            default=sorted(df_log["الأولوية"].unique()),
+        )
+
+    filtered_df = df_log[
+        df_log["القطاع"].isin(sector_filter)
+        & df_log["الأولوية"].isin(priority_filter)
+    ]
+
+    ch1, ch2, ch3, ch4 = st.columns(4)
+    with ch1:
+        st.markdown("**حسب القطاع**")
+        st.bar_chart(filtered_df["القطاع"].value_counts())
+
+    with ch2:
+        st.markdown("**حسب الخدمة / القسم**")
+        st.bar_chart(filtered_df["الخدمة"].value_counts())
+
+    with ch3:
+        st.markdown("**حسب التقييم المتوقع**")
+        st.bar_chart(filtered_df["التقييم المتوقع"].value_counts())
+
+    with ch4:
+        st.markdown("**حسب الأولوية**")
+        st.bar_chart(filtered_df["الأولوية"].value_counts())
+
+    st.subheader("سجل الشكاوى التفصيلي (التقسيمة الكاملة)")
+    st.dataframe(filtered_df, use_container_width=True, hide_index=True)
+
+    csv_bytes = filtered_df.to_csv(index=False).encode("utf-8-sig")
+    c_dl, c_clr = st.columns([1.5, 1])
+    with c_dl:
+        st.download_button(
+            label="⬇️ تحميل السجل بصيغة CSV",
+            data=csv_bytes,
+            file_name="munjid_complaints_log.csv",
+            mime="text/csv",
+        )
+    with c_clr:
+        if st.button("🗑️ مسح سجل الشكاوى بالكامل"):
+            st.session_state.complaints_log = []
+            st.session_state.last_result = None
+            st.session_state.session_finished = False
+            st.session_state.step = 1
+            st.rerun()
