@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 import joblib
 import pandas as pd
 import streamlit as st
@@ -64,116 +65,6 @@ SECTOR_SERVICES = {
         "الطلبات والتوصيل",
     ],
 }
-
-SECTORS = [
-    (
-        [
-            "توصيل",
-            "مندوب",
-            "سائق",
-            "كابتن",
-            "وصل",
-            "وصول",
-            "تاخر",
-            "تأخر",
-            "متاخر",
-            "متأخر",
-            "الطلب",
-            "اوردر",
-            "طلبات",
-            "كريم",
-        ],
-        "تطبيق توصيل طلبات أردني",
-    ),
-    (
-        [
-            "نت",
-            "النت",
-            "انترنت",
-            "شبكه",
-            "اتصال",
-            "رصيد",
-            "شريحه",
-            "تغطيه",
-            "سيم",
-            "خط",
-            "اورنج",
-            "امنيه",
-            "ومنيه",
-            "بيفصل",
-            "مقطوع",
-        ],
-        "شركة اتصالات أردنية",
-    ),
-    (
-        [
-            "جهاز",
-            "تلفزيون",
-            "شاشه",
-            "موبايل",
-            "هاتف",
-            "تلفون",
-            "كفاله",
-            "تصليح",
-            "سماعه",
-            "لابتوب",
-            "شاحن",
-            "بطاريه",
-            "كاميرا",
-            "مستعمل",
-            "مفتوح",
-        ],
-        "متجر أجهزة إلكترونية - إربد",
-    ),
-    (
-        [
-            "فندق",
-            "غرفه",
-            "غرف",
-            "جناح",
-            "اقامه",
-            "مسبح",
-            "بحر",
-            "حجز",
-            "افطار",
-            "خدمه الغرف",
-            "شاليه",
-        ],
-        "فندق 5 نجوم - عمان",
-    ),
-    (
-        [
-            "سوبرماركت",
-            "مول",
-            "بقاله",
-            "جمعيه",
-            "سعر",
-            "غالي",
-            "خصم",
-            "اسعار",
-            "سلعه",
-            "منتج",
-        ],
-        "مول وسوبرماركت تجاري - عمان",
-    ),
-    (
-        [
-            "ماكدونالدز",
-            "ماك",
-            "مطعم",
-            "مطاعم",
-            "اكل",
-            "طعام",
-            "وجبه",
-            "شعبيه",
-            "فلافل",
-            "شاورما",
-            "بارد",
-            "تسمم",
-        ],
-        "ماكدونالدز الأردن",
-    ),
-]
 
 URGENT_KEYWORDS = [
     "خصم",
@@ -253,17 +144,6 @@ def is_unclear_or_gibberish(text):
     return False, ""
 
 
-def assign_precise_sector(text):
-    norm_t = normalize_for_rules(text)
-    words = set(norm_t.split())
-    if "زين" in words or "شركه زين" in norm_t:
-        return "شركة اتصالات أردنية"
-    return next(
-        (label for keys, label in SECTORS if any(k in norm_t for k in keys)),
-        "تطبيق توصيل طلبات أردني",
-    )
-
-
 def assign_priority(rating, cleaned_text):
     norm_t = normalize_for_rules(cleaned_text)
     rating_str = str(rating).lower()
@@ -306,17 +186,21 @@ def render_card(title, value, subtext=""):
     """
 
 
-# تهيئة حالة التنقل بين الصفحات
+# تهيئة حالة التنقل وسجل الشكاوى
 if "step" not in st.session_state:
     st.session_state.step = 1
 if "selected_sector" not in st.session_state:
     st.session_state.selected_sector = None
 if "selected_service" not in st.session_state:
     st.session_state.selected_service = None
+if "complaints_log" not in st.session_state:
+    st.session_state.complaints_log = []
 
 st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
 
-# ---------------- الصفحة 1: اختيار القطاع ----------------
+# =========================================================
+# القسم الأول: مسار تقديم الشكوى بالأزرار والخطوات
+# =========================================================
 if st.session_state.step == 1:
     st.subheader("1. اختر القطاع الذي تريد تقديم الشكوى عليه:")
     sector_list = list(SECTOR_SERVICES.keys())
@@ -329,7 +213,6 @@ if st.session_state.step == 1:
                 st.session_state.step = 2
                 st.rerun()
 
-# ---------------- الصفحة 2: اختيار الخدمة ----------------
 elif st.session_state.step == 2:
     st.info(f"**القطاع المختار:** {st.session_state.selected_sector}")
     st.subheader("2. اختر الخدمة أو القسم المرتبط بالشكوى:")
@@ -348,7 +231,6 @@ elif st.session_state.step == 2:
         st.session_state.step = 1
         st.rerun()
 
-# ---------------- الصفحة 3: كتابة الشكوى والتحليل ----------------
 elif st.session_state.step == 3:
     st.info(
         f"**القطاع:** {st.session_state.selected_sector}  |  **الخدمة:** {st.session_state.selected_service}"
@@ -387,37 +269,36 @@ elif st.session_state.step == 3:
                 st.warning(unclear_msg)
             else:
                 features = vectorizer.transform([cleaned_text])
-                pred_rating = model.predict(features)[0]
-                priority = assign_priority(pred_rating, cleaned_text)
+                pred_rating = str(model.predict(features)[0])
+                priority_full = assign_priority(pred_rating, cleaned_text)
+                priority_short = priority_full.split(" (")[0]
 
+                confidence_val = None
                 confidence_sub = ""
                 if hasattr(model, "predict_proba"):
                     probs = model.predict_proba(features)[0]
-                    max_prob = max(probs) * 100
-                    confidence_sub = f"ثقة النموذج: {max_prob:.1f}%"
+                    confidence_val = round(float(max(probs) * 100), 1)
+                    confidence_sub = f"ثقة النموذج: {confidence_val:.1f}%"
 
-                st.subheader("نتائج التحليل:")
+                # حفظ الشكوى في سجل الجلسة لتحديث الداشبورد مباشرة بالأسفل
+                st.session_state.complaints_log.append(
+                    {
+                        "الوقت": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "القطاع": st.session_state.selected_sector,
+                        "الخدمة": st.session_state.selected_service,
+                        "التقييم": pred_rating,
+                        "الأولوية": priority_short,
+                        "الثقة (%)": confidence_val,
+                        "النص الأصلي": user_input.strip(),
+                        "النص بعد التنظيف": cleaned_text,
+                    }
+                )
+
+                st.subheader("نتيجة آخر شكوى:")
                 col1, col2, col3, col4 = st.columns([1.1, 1.4, 1.2, 1])
 
                 with col1:
                     st.markdown(
-                        render_card("التقييم المتوقع", str(pred_rating), confidence_sub),
+                        render_card("التقييم المتوقع", pred_rating, confidence_sub),
                         unsafe_allow_html=True,
                     )
-                with col2:
-                    st.markdown(
-                        render_card("القطاع", st.session_state.selected_sector),
-                        unsafe_allow_html=True,
-                    )
-                with col3:
-                    st.markdown(
-                        render_card("الخدمة / القسم", st.session_state.selected_service),
-                        unsafe_allow_html=True,
-                    )
-                with col4:
-                    st.markdown(
-                        render_card("الأولوية", priority.split(" (")[0]),
-                        unsafe_allow_html=True,
-                    )
-
-                st.info(f"**النص بعد التنظيف:** {cleaned_text}")
