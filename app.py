@@ -431,6 +431,9 @@ def render_card(title, value, subtext=""):
 def make_hbar(series, x_title, y_title, color="#38bdf8"):
     df_c = series.reset_index()
     df_c.columns = [y_title, x_title]
+    max_val = float(df_c[x_title].max()) if not df_c.empty else 1.0
+    upper_domain = max(1.0, max_val * 1.15)
+
     return (
         alt.Chart(df_c)
         .mark_bar(cornerRadiusEnd=6, color=color)
@@ -438,7 +441,8 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
             x=alt.X(
                 f"{x_title}:Q",
                 title=x_title,
-                axis=alt.Axis(format="d", labelOverlap="parity"),
+                scale=alt.Scale(domain=[0, upper_domain], nice=False),
+                axis=alt.Axis(format="d", labelOverlap="parity", tickCount=5),
             ),
             y=alt.Y(
                 f"{y_title}:N",
@@ -446,10 +450,10 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
                 title=None,
                 axis=alt.Axis(
                     orient="right",
-                    labelLimit=260,
-                    labelPadding=10,
-                    titleAngle=0,
+                    labelLimit=220,
+                    labelPadding=16,
                     labelFontSize=13,
+                    ticks=False,
                 ),
             ),
             tooltip=[
@@ -457,7 +461,10 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
                 alt.Tooltip(f"{x_title}:Q", title=x_title, format="d"),
             ],
         )
-        .properties(height=280)
+        .properties(
+            height=290,
+            padding={"left": 18, "right": 18, "top": 12, "bottom": 12},
+        )
         .configure_view(strokeWidth=0)
     )
 
@@ -467,16 +474,19 @@ def make_donut(series, label_col):
     df_d.columns = [label_col, "العدد"]
     return (
         alt.Chart(df_d)
-        .mark_arc(innerRadius=56, outerRadius=98)
+        .mark_arc(innerRadius=54, outerRadius=92, stroke="#0f172a", strokeWidth=2)
         .encode(
             theta=alt.Theta("العدد:Q"),
             color=alt.Color(
                 f"{label_col}:N",
                 legend=alt.Legend(
                     title=label_col,
-                    orient="bottom",
+                    orient="right",
+                    columns=1,
+                    labelLimit=140,
                     labelFontSize=13,
                     titleFontSize=13,
+                    rowPadding=8,
                 ),
             ),
             tooltip=[
@@ -484,7 +494,10 @@ def make_donut(series, label_col):
                 alt.Tooltip("العدد:Q", title="العدد", format="d"),
             ],
         )
-        .properties(height=280)
+        .properties(
+            height=290,
+            padding={"left": 14, "right": 14, "top": 18, "bottom": 12},
+        )
         .configure_view(strokeWidth=0)
     )
 
@@ -743,141 +756,3 @@ if st.session_state.last_result:
             render_card("الخدمة / القسم", lr["الخدمة"]), unsafe_allow_html=True
         )
     with col4:
-        st.markdown(render_card("الأولوية", lr["الأولوية"]), unsafe_allow_html=True)
-    st.info(f"**النص بعد التنظيف:** {lr['النص بعد التنظيف']}")
-
-# =========================================================
-# القسم الثاني: اللوحة المباشرة (تبدأ بالداتا سيت الأصلية + الإضافات)
-# =========================================================
-st.divider()
-st.header("📈 اللوحة المباشرة للشكاوى (الداتا سيت الأصلية + الإضافات الجديدة)")
-
-added_df = (
-    pd.DataFrame(st.session_state.complaints_log)
-    if st.session_state.complaints_log
-    else pd.DataFrame(columns=base_dashboard_df.columns)
-)
-
-combined_df = pd.concat([base_dashboard_df, added_df], ignore_index=True)
-
-if combined_df.empty:
-    st.info("لا توجد بيانات متاحة للعرض حالياً.")
-else:
-    total_count = len(combined_df)
-    added_count = len(added_df)
-    urgent_count = int(
-        combined_df["الأولوية"].astype(str).str.contains("عاجل").sum()
-    )
-    neg_count = int(
-        combined_df["التقييم المتوقع"]
-        .astype(str)
-        .str.lower()
-        .str.contains("neg|سلبي")
-        .sum()
-    )
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("إجمالي السجلات", f"{total_count:,}")
-    k2.metric("المضاف حديثاً", f"{added_count:,} تعليق")
-    k3.metric("شكاوى عاجلة", f"{urgent_count:,}")
-    k4.metric("تقييمات سلبية", f"{neg_count:,}")
-
-    f1, f2, f3 = st.columns(3)
-    with f1:
-        sector_opts = sorted(combined_df["القطاع"].unique())
-        sector_filter = st.multiselect(
-            "تصفية حسب القطاع:", options=sector_opts, default=sector_opts
-        )
-    with f2:
-        priority_opts = sorted(combined_df["الأولوية"].unique())
-        priority_filter = st.multiselect(
-            "تصفية حسب الأولوية:", options=priority_opts, default=priority_opts
-        )
-    with f3:
-        source_opts = sorted(combined_df["المصدر"].unique())
-        source_filter = st.multiselect(
-            "تصفية حسب المصدر:", options=source_opts, default=source_opts
-        )
-
-    filtered_df = combined_df[
-        combined_df["القطاع"].isin(sector_filter)
-        & combined_df["الأولوية"].isin(priority_filter)
-        & combined_df["المصدر"].isin(source_filter)
-    ]
-
-    row1_c1, row1_c2 = st.columns(2)
-    with row1_c1:
-        with st.container(border=True):
-            st.markdown("**🏢 توزيع السجلات حسب القطاع**")
-            st.altair_chart(
-                make_hbar(
-                    filtered_df["القطاع"].value_counts(),
-                    "عدد السجلات",
-                    "القطاع",
-                    "#38bdf8",
-                ),
-                use_container_width=True,
-            )
-    with row1_c2:
-        with st.container(border=True):
-            st.markdown("**🛠️ توزيع السجلات حسب الخدمة / القسم**")
-            st.altair_chart(
-                make_hbar(
-                    filtered_df["الخدمة"].value_counts().head(8),
-                    "عدد السجلات",
-                    "الخدمة",
-                    "#a78bfa",
-                ),
-                use_container_width=True,
-            )
-
-    row2_c1, row2_c2 = st.columns(2)
-    with row2_c1:
-        with st.container(border=True):
-            st.markdown("**💬 نسبة التقييم (Donut)**")
-            st.altair_chart(
-                make_donut(
-                    filtered_df["التقييم المتوقع"].value_counts(), "التقييم المتوقع"
-                ),
-                use_container_width=True,
-            )
-    with row2_c2:
-        with st.container(border=True):
-            st.markdown("**🚨 توزيع الأولويات**")
-            st.altair_chart(
-                make_hbar(
-                    filtered_df["الأولوية"].value_counts(),
-                    "عدد السجلات",
-                    "الأولوية",
-                    "#f97316",
-                ),
-                use_container_width=True,
-            )
-
-    st.subheader("سجل الشكاوى المدمج (أحدث الإضافات أولاً)")
-    display_df = pd.concat(
-        [
-            filtered_df[filtered_df["المصدر"] == "مضاف حديثاً"],
-            filtered_df[filtered_df["المصدر"] != "مضاف حديثاً"].head(200),
-        ],
-        ignore_index=True,
-    )
-    st.dataframe(display_df, use_container_width=True, hide_index=True)
-
-    csv_bytes = filtered_df.to_csv(index=False).encode("utf-8-sig")
-    c_dl, c_clr = st.columns([1.5, 1])
-    with c_dl:
-        st.download_button(
-            label="⬇️ تحميل السجل المدمج بصيغة CSV",
-            data=csv_bytes,
-            file_name="munjid_combined_complaints.csv",
-            mime="text/csv",
-        )
-    with c_clr:
-        if st.button("🗑️ مسح الإضافات الجديدة فقط"):
-            st.session_state.complaints_log = []
-            st.session_state.last_result = None
-            st.session_state.session_finished = False
-            st.session_state.comment_draft = ""
-            go_home_keep_changes()
-            st.rerun()
