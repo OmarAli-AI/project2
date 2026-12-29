@@ -468,70 +468,83 @@ def render_card(title, value, subtext=""):
 def make_hbar(series, x_title, y_title, color="#38bdf8"):
     df_c = series.reset_index()
     df_c.columns = [y_title, x_title]
-    max_val = float(df_c[x_title].max()) if not df_c.empty else 1.0
-    upper_domain = max(1.0, max_val * 1.25)
+    if df_c.empty:
+        return alt.Chart(pd.DataFrame({y_title: [], x_title: []})).mark_bar()
 
-    bars = (
-        alt.Chart(df_c)
-        .mark_bar(cornerRadiusEnd=8, color=color, stroke="#0f172a", strokeWidth=0.5)
-        .encode(
-            x=alt.X(
-                f"{x_title}:Q",
-                title=x_title,
-                scale=alt.Scale(domain=[0, upper_domain], nice=False),
-                axis=alt.Axis(
-                    format="d",
-                    labelOverlap="parity",
-                    tickCount=5,
-                    labelFontSize=15,
-                    titleFontSize=16,
-                    gridColor="#1e293b",
-                ),
-            ),
-            y=alt.Y(
-                f"{y_title}:N",
-                sort="-x",
-                title=None,
-                axis=alt.Axis(
-                    orient="left",
-                    labelLimit=290,
-                    labelPadding=14,
-                    labelFontSize=16,
-                    ticks=False,
-                ),
-            ),
-            tooltip=[
-                alt.Tooltip(f"{y_title}:N", title=y_title),
-                alt.Tooltip(f"{x_title}:Q", title="العدد", format=","),
-            ],
+    df_c = df_c.sort_values(x_title, ascending=False).reset_index(drop=True)
+    df_c["ترتيب"] = df_c.index
+    df_c["نص_الرقم"] = df_c[x_title].apply(lambda v: f"{int(v):,}")
+
+    max_val = float(df_c[x_title].max())
+    upper_domain = max(1.0, max_val * 1.18)
+    chart_height = max(290, len(df_c) * 64 + 60)
+
+    base = alt.Chart(df_c).encode(
+        y=alt.Y(
+            "ترتيب:O",
+            axis=None,
+            scale=alt.Scale(paddingInner=0.28, paddingOuter=0.15),
         )
     )
 
-    labels = (
-        alt.Chart(df_c)
-        .mark_text(
-            align="left",
-            baseline="middle",
-            dx=10,
-            fontSize=15,
-            fontWeight="bold",
-            color="#f8fafc",
-        )
-        .encode(
-            x=alt.X(
-                f"{x_title}:Q",
-                scale=alt.Scale(domain=[0, upper_domain], nice=False),
+    bars = base.mark_bar(
+        cornerRadiusEnd=8,
+        color=color,
+        stroke="#0f172a",
+        strokeWidth=0.6,
+    ).encode(
+        x=alt.X(
+            f"{x_title}:Q",
+            title=x_title,
+            scale=alt.Scale(domain=[0, upper_domain], nice=False),
+            axis=alt.Axis(
+                format="d",
+                labelOverlap="parity",
+                tickCount=5,
+                labelFontSize=15,
+                titleFontSize=16,
+                gridColor="#1e293b",
             ),
-            y=alt.Y(f"{y_title}:N", sort="-x"),
-            text=alt.Text(f"{x_title}:Q", format=","),
-        )
+        ),
+        tooltip=[
+            alt.Tooltip(f"{y_title}:N", title=y_title),
+            alt.Tooltip(f"{x_title}:Q", title="العدد", format=","),
+        ],
+    )
+
+    name_labels = base.mark_text(
+        align="right",
+        baseline="bottom",
+        dx=0,
+        dy=-6,
+        fontSize=15,
+        fontWeight="bold",
+        color="#e2e8f0",
+    ).encode(
+        x=alt.value(0),
+        text=alt.Text(f"{y_title}:N"),
+    )
+
+    val_labels = base.mark_text(
+        align="left",
+        baseline="middle",
+        dx=10,
+        fontSize=15,
+        fontWeight="bold",
+        color="#f8fafc",
+    ).encode(
+        x=alt.X(
+            f"{x_title}:Q",
+            scale=alt.Scale(domain=[0, upper_domain], nice=False),
+        ),
+        text=alt.Text("نص_الرقم:N"),
     )
 
     return (
-        (bars + labels)
+        alt.layer(bars, name_labels, val_labels, data=df_c)
         .properties(
-            height=330,
-            padding={"left": 16, "right": 26, "top": 14, "bottom": 14},
+            height=chart_height,
+            padding={"left": 14, "right": 26, "top": 24, "bottom": 12},
         )
         .configure_view(strokeWidth=0)
     )
