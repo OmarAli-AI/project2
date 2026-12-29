@@ -993,30 +993,30 @@ else:
             )
             render_hbar_cards(filtered_df["الأولوية"].value_counts(), "#f97316")
 
-    st.subheader("سجل الشكاوى المدمج (التعليقات المضافة حديثاً تظهر أولاً)")
-    display_df = pd.concat(
-        [
-            filtered_df[filtered_df["المصدر"] == "مضاف حديثاً"],
-            filtered_df[filtered_df["المصدر"] != "مضاف حديثاً"].head(200),
-        ],
-        ignore_index=True,
-    )
-    st.dataframe(display_df, use_container_width=True, hide_index=True)
-
-    csv_bytes = filtered_df.to_csv(index=False).encode("utf-8-sig")
-    c_dl, c_clr = st.columns([1.5, 1])
-    with c_dl:
-        st.download_button(
-            label="⬇️ تحميل السجل المدمج بصيغة CSV",
-            data=csv_bytes,
-            file_name="munjid_combined_complaints.csv",
-            mime="text/csv",
+    with st.expander("📋 عرض سجل الشكاوى المدمج (مخفي افتراضياً)", expanded=False):
+        display_df = pd.concat(
+            [
+                filtered_df[filtered_df["المصدر"] == "مضاف حديثاً"],
+                filtered_df[filtered_df["المصدر"] != "مضاف حديثاً"].head(200),
+            ],
+            ignore_index=True,
         )
-    with c_clr:
-        if st.button("🗑️ مسح التعليقات المضافة فقط"):
-            st.session_state.complaints_log = []
-            st.session_state.last_result = None
-            st.session_state.session_finished = False
-            st.session_state.comment_draft = ""
-            go_home_keep_changes()
-            st.rerun()
+        st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+        csv_bytes = filtered_df.to_csv(index=False).encode("utf-8-sig")
+        c_dl, c_clr = st.columns([1.5, 1])
+        with c_dl:
+            st.download_button(
+                label="⬇️ تحميل السجل المدمج بصيغة CSV",
+                data=csv_bytes,
+                file_name="munjid_combined_complaints.csv",
+                mime="text/csv",
+            )
+        with c_clr:
+            if st.button("🗑️ مسح التعليقات المضافة فقط"):
+                st.session_state.complaints_log = []
+                st.session_state.last_result = None
+                st.session_state.session_finished = False
+                st.session_state.comment_draft = ""
+                go_home_keep_changes()
+                st.rerun()
