@@ -12,7 +12,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق RTL + تكبير الخط + لمسات بصرية للداشبورد
+# تنسيق RTL + تكبير الخط + إصلاح قصّ الأرقام والبطاقات
 st.markdown(
     """
     <style>
@@ -67,48 +67,69 @@ st.markdown(
         }
         [data-testid="stVerticalBlockBorderWrapper"] {
             border-radius: 18px !important;
-            background: rgba(15, 23, 42, 0.82) !important;
+            background: rgba(15, 23, 42, 0.85) !important;
             border-color: #26344d !important;
             box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+            overflow: visible !important;
+        }
+        .chart-heading {
+            font-size: 1.22rem;
+            font-weight: 700;
+            color: #f8fafc;
+            padding-top: 22px;
+            margin-bottom: 12px;
         }
         .hbar-list {
             display: flex;
             flex-direction: column;
             gap: 14px;
-            padding: 8px 4px;
+            padding: 4px 2px 8px 2px;
+            width: 100%;
+            box-sizing: border-box;
         }
         .hbar-row {
-            background: rgba(30, 41, 59, 0.55);
-            border: 1px solid rgba(148, 163, 184, 0.14);
-            border-radius: 12px;
-            padding: 12px 14px;
+            background: rgba(30, 41, 59, 0.62);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 14px;
+            padding: 13px 16px;
+            width: 100%;
+            box-sizing: border-box;
         }
         .hbar-header {
             display: flex;
+            flex-wrap: wrap;
             justify-content: space-between;
             align-items: center;
-            gap: 12px;
-            margin-bottom: 8px;
+            gap: 10px 14px;
+            margin-bottom: 10px;
             font-size: 1.05rem;
         }
         .hbar-name {
-            color: #f1f5f9;
+            color: #f8fafc;
             font-weight: 700;
+            min-width: 0;
+            flex: 1 1 220px;
             white-space: normal;
-            word-break: break-word;
+            overflow-wrap: anywhere;
         }
         .hbar-val {
-            color: #cbd5e1;
+            color: #e2e8f0;
             font-weight: 700;
+            flex-shrink: 0;
             white-space: nowrap;
             direction: ltr;
+            background: rgba(15, 23, 42, 0.65);
+            padding: 3px 10px;
+            border-radius: 8px;
+            font-size: 0.98rem;
         }
         .hbar-track {
             width: 100%;
             height: 12px;
-            background: rgba(15, 23, 42, 0.9);
+            background: rgba(15, 23, 42, 0.95);
             border-radius: 999px;
             overflow: hidden;
+            direction: ltr;
         }
         .hbar-fill {
             height: 100%;
@@ -116,37 +137,40 @@ st.markdown(
         }
         .legend-grid {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
             gap: 10px;
-            margin-top: 10px;
+            margin-top: 12px;
         }
         .legend-item {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
-            background: rgba(30, 41, 59, 0.55);
-            border: 1px solid rgba(148, 163, 184, 0.14);
-            border-radius: 10px;
-            padding: 8px 12px;
+            gap: 8px;
+            background: rgba(30, 41, 59, 0.62);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 12px;
+            padding: 10px 14px;
             font-size: 1rem;
         }
         .legend-left {
             display: flex;
             align-items: center;
             gap: 8px;
-            color: #f1f5f9;
-            font-weight: 600;
+            color: #f8fafc;
+            font-weight: 700;
         }
         .legend-dot {
-            width: 12px;
-            height: 12px;
+            width: 13px;
+            height: 13px;
             border-radius: 50%;
             flex-shrink: 0;
         }
         .legend-meta {
-            color: #cbd5e1;
+            color: #e2e8f0;
             font-weight: 700;
             direction: ltr;
+            white-space: nowrap;
         }
     </style>
     """,
@@ -577,7 +601,7 @@ def render_donut_with_legend(series: pd.Series):
 
     chart = (
         alt.Chart(df_d)
-        .mark_arc(innerRadius=64, outerRadius=108, stroke="#0f172a", strokeWidth=2.5)
+        .mark_arc(innerRadius=64, outerRadius=106, stroke="#0f172a", strokeWidth=2.5)
         .encode(
             theta=alt.Theta("العدد:Q"),
             color=alt.Color(
@@ -591,7 +615,7 @@ def render_donut_with_legend(series: pd.Series):
                 alt.Tooltip("النسبة:Q", title="النسبة %", format=".1f"),
             ],
         )
-        .properties(height=250)
+        .properties(height=245)
         .configure_view(strokeWidth=0)
     )
     st.altair_chart(chart, use_container_width=True)
@@ -940,21 +964,33 @@ else:
     row1_c1, row1_c2 = st.columns(2)
     with row1_c1:
         with st.container(border=True):
-            st.markdown("**🏢 عدد السجلات حسب القطاع**")
+            st.markdown(
+                '<div class="chart-heading">🏢 عدد السجلات حسب القطاع</div>',
+                unsafe_allow_html=True,
+            )
             render_hbar_cards(filtered_df["القطاع"].value_counts(), "#38bdf8")
     with row1_c2:
         with st.container(border=True):
-            st.markdown("**🛠️ عدد السجلات حسب الخدمة أو القسم**")
+            st.markdown(
+                '<div class="chart-heading">🛠️ عدد السجلات حسب الخدمة أو القسم</div>',
+                unsafe_allow_html=True,
+            )
             render_hbar_cards(filtered_df["الخدمة"].value_counts().head(8), "#a78bfa")
 
     row2_c1, row2_c2 = st.columns(2)
     with row2_c1:
         with st.container(border=True):
-            st.markdown("**💬 توزيع التقييمات (إيجابي / سلبي)**")
+            st.markdown(
+                '<div class="chart-heading">💬 توزيع التقييمات (إيجابي / سلبي)</div>',
+                unsafe_allow_html=True,
+            )
             render_donut_with_legend(filtered_df["التقييم المتوقع"].value_counts())
     with row2_c2:
         with st.container(border=True):
-            st.markdown("**🚨 توزيع السجلات حسب درجة الأولوية**")
+            st.markdown(
+                '<div class="chart-heading">🚨 توزيع السجلات حسب درجة الأولوية</div>',
+                unsafe_allow_html=True,
+            )
             render_hbar_cards(filtered_df["الأولوية"].value_counts(), "#f97316")
 
     st.subheader("سجل الشكاوى المدمج (التعليقات المضافة حديثاً تظهر أولاً)")
