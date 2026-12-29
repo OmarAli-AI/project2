@@ -519,27 +519,18 @@ def pick_random_dataset_comment(
 
 def render_card(title, value, subtext=""):
     sub_html = (
-        f'<div style="font-size:19px; color:#cbd5e1; margin-top:8px;">{subtext}</div>'
+        f'<div style="font-size:19px;color:#cbd5e1;margin-top:8px;">{subtext}</div>'
         if subtext
         else ""
     )
-    return f"""
-    <div style="
-        background:linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
-        border:1px solid #334155;
-        border-top:4px solid #38bdf8;
-        border-radius:16px;
-        padding:20px 22px;
-        margin-bottom:14px;
-        white-space:normal;
-        word-wrap:break-word;
-        overflow-wrap:break-word;
-    ">
-        <div style="font-size:19px; color:#94a3b8; margin-bottom:8px;">{title}</div>
-        <div style="font-size:28px; font-weight:800; color:#f8fafc; line-height:1.45;">{value}</div>
-        {sub_html}
-    </div>
-    """
+    return (
+        '<div style="background:linear-gradient(145deg,#1e293b 0%,#0f172a 100%);'
+        'border:1px solid #334155;border-top:4px solid #38bdf8;border-radius:16px;'
+        'padding:20px 22px;margin-bottom:14px;white-space:normal;word-wrap:break-word;">'
+        f'<div style="font-size:19px;color:#94a3b8;margin-bottom:8px;">{title}</div>'
+        f'<div style="font-size:28px;font-weight:800;color:#f8fafc;line-height:1.45;">{value}</div>'
+        f"{sub_html}</div>"
+    )
 
 
 def render_hbar_cards(series: pd.Series, color: str = "#38bdf8"):
@@ -550,27 +541,24 @@ def render_hbar_cards(series: pd.Series, color: str = "#38bdf8"):
     total = float(series.sum()) if float(series.sum()) > 0 else 1.0
     max_val = float(series.max()) if float(series.max()) > 0 else 1.0
 
-    rows_html = ['<div class="hbar-list">']
+    parts = ['<div class="hbar-list">']
     for label, val in series.items():
         val_num = float(val)
         pct_of_max = max(2.0, (val_num / max_val) * 100.0)
         pct_of_total = (val_num / total) * 100.0
         safe_label = str(label).replace("<", "&lt;").replace(">", "&gt;")
-        rows_html.append(
-            f"""
-            <div class="hbar-row">
-                <div class="hbar-header">
-                    <span class="hbar-name">{safe_label}</span>
-                    <span class="hbar-val">{int(val_num):,} ({pct_of_total:.1f}%)</span>
-                </div>
-                <div class="hbar-track">
-                    <div class="hbar-fill" style="width:{pct_of_max:.1f}%; background:{color};"></div>
-                </div>
-            </div>
-            """
+        parts.append(
+            '<div class="hbar-row">'
+            '<div class="hbar-header">'
+            f'<span class="hbar-name">{safe_label}</span>'
+            f'<span class="hbar-val">{int(val_num):,} ({pct_of_total:.1f}%)</span>'
+            "</div>"
+            '<div class="hbar-track">'
+            f'<div class="hbar-fill" style="width:{pct_of_max:.1f}%;background:{color};"></div>'
+            "</div></div>"
         )
-    rows_html.append("</div>")
-    st.markdown("".join(rows_html), unsafe_allow_html=True)
+    parts.append("</div>")
+    st.markdown("".join(parts), unsafe_allow_html=True)
 
 
 def render_donut_with_legend(series: pd.Series):
@@ -608,25 +596,23 @@ def render_donut_with_legend(series: pd.Series):
     )
     st.altair_chart(chart, use_container_width=True)
 
-    legend_html = ['<div class="legend-grid">']
+    parts = ['<div class="legend-grid">']
     for idx, row in df_d.iterrows():
         lbl = str(row["التقييم"]).replace("<", "&lt;").replace(">", "&gt;")
         cnt = int(row["العدد"])
         pct = float(row["النسبة"])
         dot = colors[idx % len(colors)]
-        legend_html.append(
-            f"""
-            <div class="legend-item">
-                <div class="legend-left">
-                    <span class="legend-dot" style="background:{dot};"></span>
-                    <span>{lbl}</span>
-                </div>
-                <span class="legend-meta">{cnt:,} ({pct:.1f}%)</span>
-            </div>
-            """
+        parts.append(
+            '<div class="legend-item">'
+            '<div class="legend-left">'
+            f'<span class="legend-dot" style="background:{dot};"></span>'
+            f"<span>{lbl}</span>"
+            "</div>"
+            f'<span class="legend-meta">{cnt:,} ({pct:.1f}%)</span>'
+            "</div>"
         )
-    legend_html.append("</div>")
-    st.markdown("".join(legend_html), unsafe_allow_html=True)
+    parts.append("</div>")
+    st.markdown("".join(parts), unsafe_allow_html=True)
 
 
 # تهيئة حالة التطبيق
