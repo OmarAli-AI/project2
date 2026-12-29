@@ -12,28 +12,39 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق RTL وتكبير الخط بشكل مريح
+# تنسيق RTL وتكبير الخط درجتين + توضيح المسافات
 st.markdown(
     """
     <style>
         html, body, [data-testid="stAppViewContainer"], .main, .block-container {
             direction: rtl;
             text-align: right;
-            font-size: 17px;
+            font-size: 19px;
+            line-height: 1.7;
         }
-        h1 { font-size: 2.15rem !important; }
-        h2 { font-size: 1.55rem !important; }
-        h3 { font-size: 1.25rem !important; }
+        h1 { font-size: 2.5rem !important; font-weight: 800 !important; }
+        h2 { font-size: 1.85rem !important; font-weight: 700 !important; }
+        h3 { font-size: 1.5rem !important; font-weight: 700 !important; }
         p, label, li, .stMarkdown, .stTextArea textarea, .stTextInput input {
-            font-size: 1.05rem !important;
+            font-size: 1.2rem !important;
             text-align: right;
+            line-height: 1.65;
+        }
+        [data-testid="stMetricLabel"] {
+            font-size: 1.15rem !important;
         }
         [data-testid="stMetricValue"] {
-            font-size: 1.85rem !important;
+            font-size: 2.2rem !important;
+            font-weight: 800 !important;
         }
         div[data-testid="stRadio"] > div {
             flex-direction: row;
-            gap: 14px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        .stButton button {
+            font-size: 1.12rem !important;
+            padding: 0.65rem 1rem !important;
         }
     </style>
     """,
@@ -268,7 +279,7 @@ def build_base_dashboard_df(
         {
             "الوقت": "داتا سيت أصلية",
             "القطاع": sectors.values,
-            "الخدمة": "غير محدد",
+            "الخدمة": "غير محدد (بيانات أصلية)",
             "التقييم المتوقع": ratings.values,
             "الأولوية": priorities.values,
             "الثقة (%)": None,
@@ -406,7 +417,7 @@ def pick_random_dataset_comment(
 
 def render_card(title, value, subtext=""):
     sub_html = (
-        f'<div style="font-size:15px; color:#cbd5e1; margin-top:6px;">{subtext}</div>'
+        f'<div style="font-size:17px; color:#cbd5e1; margin-top:8px;">{subtext}</div>'
         if subtext
         else ""
     )
@@ -414,15 +425,15 @@ def render_card(title, value, subtext=""):
     <div style="
         background-color:#1e293b;
         border:1px solid #334155;
-        border-radius:12px;
-        padding:16px 18px;
-        margin-bottom:10px;
+        border-radius:14px;
+        padding:18px 20px;
+        margin-bottom:12px;
         white-space:normal;
         word-wrap:break-word;
         overflow-wrap:break-word;
     ">
-        <div style="font-size:15px; color:#94a3b8; margin-bottom:8px;">{title}</div>
-        <div style="font-size:22px; font-weight:700; color:#f8fafc; line-height:1.45;">{value}</div>
+        <div style="font-size:17px; color:#94a3b8; margin-bottom:8px;">{title}</div>
+        <div style="font-size:25px; font-weight:800; color:#f8fafc; line-height:1.45;">{value}</div>
         {sub_html}
     </div>
     """
@@ -432,17 +443,23 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
     df_c = series.reset_index()
     df_c.columns = [y_title, x_title]
     max_val = float(df_c[x_title].max()) if not df_c.empty else 1.0
-    upper_domain = max(1.0, max_val * 1.15)
+    upper_domain = max(1.0, max_val * 1.18)
 
-    return (
+    bars = (
         alt.Chart(df_c)
         .mark_bar(cornerRadiusEnd=6, color=color)
         .encode(
             x=alt.X(
                 f"{x_title}:Q",
-                title=x_title,
+                title=f"عدد السجلات ({x_title})" if x_title != "عدد السجلات" else x_title,
                 scale=alt.Scale(domain=[0, upper_domain], nice=False),
-                axis=alt.Axis(format="d", labelOverlap="parity", tickCount=5),
+                axis=alt.Axis(
+                    format="d",
+                    labelOverlap="parity",
+                    tickCount=5,
+                    labelFontSize=14,
+                    titleFontSize=15,
+                ),
             ),
             y=alt.Y(
                 f"{y_title}:N",
@@ -450,20 +467,41 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
                 title=None,
                 axis=alt.Axis(
                     orient="right",
-                    labelLimit=220,
-                    labelPadding=16,
-                    labelFontSize=13,
+                    labelLimit=280,
+                    labelPadding=18,
+                    labelFontSize=15,
                     ticks=False,
                 ),
             ),
             tooltip=[
                 alt.Tooltip(f"{y_title}:N", title=y_title),
-                alt.Tooltip(f"{x_title}:Q", title=x_title, format="d"),
+                alt.Tooltip(f"{x_title}:Q", title="العدد", format="d"),
             ],
         )
+    )
+
+    labels = (
+        alt.Chart(df_c)
+        .mark_text(
+            align="left",
+            baseline="middle",
+            dx=8,
+            fontSize=14,
+            fontWeight="bold",
+            color="#e2e8f0",
+        )
+        .encode(
+            x=alt.X(f"{x_title}:Q", scale=alt.Scale(domain=[0, upper_domain], nice=False)),
+            y=alt.Y(f"{y_title}:N", sort="-x"),
+            text=alt.Text(f"{x_title}:Q", format=","),
+        )
+    )
+
+    return (
+        (bars + labels)
         .properties(
-            height=290,
-            padding={"left": 18, "right": 18, "top": 12, "bottom": 12},
+            height=310,
+            padding={"left": 22, "right": 22, "top": 14, "bottom": 14},
         )
         .configure_view(strokeWidth=0)
     )
@@ -474,29 +512,29 @@ def make_donut(series, label_col):
     df_d.columns = [label_col, "العدد"]
     return (
         alt.Chart(df_d)
-        .mark_arc(innerRadius=54, outerRadius=92, stroke="#0f172a", strokeWidth=2)
+        .mark_arc(innerRadius=58, outerRadius=98, stroke="#0f172a", strokeWidth=2)
         .encode(
             theta=alt.Theta("العدد:Q"),
             color=alt.Color(
                 f"{label_col}:N",
                 legend=alt.Legend(
-                    title=label_col,
+                    title="نوع التقييم",
                     orient="right",
                     columns=1,
-                    labelLimit=140,
-                    labelFontSize=13,
-                    titleFontSize=13,
-                    rowPadding=8,
+                    labelLimit=160,
+                    labelFontSize=15,
+                    titleFontSize=15,
+                    rowPadding=10,
                 ),
             ),
             tooltip=[
-                alt.Tooltip(f"{label_col}:N", title=label_col),
+                alt.Tooltip(f"{label_col}:N", title="التقييم"),
                 alt.Tooltip("العدد:Q", title="العدد", format="d"),
             ],
         )
         .properties(
-            height=290,
-            padding={"left": 14, "right": 14, "top": 18, "bottom": 12},
+            height=310,
+            padding={"left": 16, "right": 16, "top": 20, "bottom": 14},
         )
         .configure_view(strokeWidth=0)
     )
@@ -534,7 +572,7 @@ def go_home_keep_changes():
     st.session_state.session_finished = False
 
 
-# الشريط العلوي: زر الصفحة الرئيسية (يحفظ التغييرات) + حالة الإدخال
+# الشريط العلوي
 top_c1, top_c2, top_c3 = st.columns([2.4, 1.1, 1.1])
 with top_c1:
     st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
@@ -547,11 +585,11 @@ with top_c3:
     st.write("")
     current_total = len(st.session_state.complaints_log)
     if current_total > 0 and not st.session_state.session_finished:
-        if st.button("⏹️ إنهاء", key="btn_finish_top", use_container_width=True):
+        if st.button("⏹️ إنهاء الإدخال", key="btn_finish_top", use_container_width=True):
             st.session_state.session_finished = True
             st.rerun()
     elif current_total > 0:
-        if st.button("✍️ إضافة تعليق", key="btn_add_top", use_container_width=True):
+        if st.button("✍️ إضافة تعليق جديد", key="btn_add_top", use_container_width=True):
             st.session_state.session_finished = False
             go_home_keep_changes()
             st.rerun()
@@ -562,7 +600,7 @@ with top_c3:
 if st.session_state.session_finished:
     st.info(
         "تم إنهاء إدخال التعليقات لهذه الجلسة مع حفظ جميع الشكاوى المضافة. "
-        "يمكنك الضغط على **🏠 الصفحة الرئيسية** لإضافة تعليق جديد."
+        "اضغط على **🏠 الصفحة الرئيسية** لإضافة تعليق جديد."
     )
 else:
     if st.session_state.step == 1:
@@ -605,9 +643,9 @@ else:
         st.info(
             f"**القطاع المختار:** {st.session_state.selected_sector}  |  **الخدمة:** أخرى"
         )
-        st.subheader("اكتب اسم الخدمة أو القسم (أخرى):")
+        st.subheader("اكتب اسم الخدمة أو القسم المخصص:")
         custom_srv = st.text_input(
-            "تحديد الخدمة:",
+            "اسم الخدمة:",
             value=st.session_state.custom_service_text,
             placeholder="مثال: الفواتير، المواعيد، التغليف...",
         )
@@ -678,7 +716,7 @@ else:
             "نص التعليق:",
             value=st.session_state.comment_draft,
             placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
-            height=135,
+            height=140,
         )
         st.session_state.comment_draft = user_input
 
@@ -742,7 +780,7 @@ else:
 # عرض بطاقات آخر شكوى تم تحليلها
 if st.session_state.last_result:
     lr = st.session_state.last_result
-    st.subheader("نتائج تحليل آخر شكوى:")
+    st.subheader("نتائج تحليل آخر شكوى مضافة:")
     col1, col2, col3, col4 = st.columns([1.1, 1.4, 1.2, 1])
     with col1:
         st.markdown(
@@ -763,7 +801,11 @@ if st.session_state.last_result:
 # القسم الثاني: اللوحة المباشرة (تبدأ بالداتا سيت الأصلية + الإضافات)
 # =========================================================
 st.divider()
-st.header("📈 اللوحة المباشرة للشكاوى (الداتا سيت الأصلية + الإضافات الجديدة)")
+st.header("📈 اللوحة المباشرة للشكاوى (البيانات الأصلية + التعليقات المضافة)")
+st.caption(
+    "تُعرض هنا السجلات الأصلية من ملف الداتا سيت مدموجة مع أي تعليق تضيفه في هذه الجلسة؛ "
+    "ويمكنك استخدام الفلاتر بالأسفل لعزل المصدر أو القطاع أو الأولوية."
+)
 
 added_df = (
     pd.DataFrame(st.session_state.complaints_log)
@@ -790,9 +832,9 @@ else:
     )
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("إجمالي السجلات", f"{total_count:,}")
-    k2.metric("المضاف حديثاً", f"{added_count:,} تعليق")
-    k3.metric("شكاوى عاجلة", f"{urgent_count:,}")
+    k1.metric("إجمالي السجلات المعروضة", f"{total_count:,}")
+    k2.metric("تعليقات مضافة في الجلسة", f"{added_count:,}")
+    k3.metric("شكاوى تحتاج تدخلاً عاجلاً", f"{urgent_count:,}")
     k4.metric("تقييمات سلبية", f"{neg_count:,}")
 
     f1, f2, f3 = st.columns(3)
@@ -809,7 +851,9 @@ else:
     with f3:
         source_opts = sorted(combined_df["المصدر"].unique())
         source_filter = st.multiselect(
-            "تصفية حسب المصدر:", options=source_opts, default=source_opts
+            "تصفية حسب المصدر (أصلي / مضاف حديثاً):",
+            options=source_opts,
+            default=source_opts,
         )
 
     filtered_df = combined_df[
@@ -821,7 +865,7 @@ else:
     row1_c1, row1_c2 = st.columns(2)
     with row1_c1:
         with st.container(border=True):
-            st.markdown("**🏢 توزيع السجلات حسب القطاع**")
+            st.markdown("**🏢 عدد السجلات حسب القطاع**")
             st.altair_chart(
                 make_hbar(
                     filtered_df["القطاع"].value_counts(),
@@ -833,7 +877,7 @@ else:
             )
     with row1_c2:
         with st.container(border=True):
-            st.markdown("**🛠️ توزيع السجلات حسب الخدمة / القسم**")
+            st.markdown("**🛠️ عدد السجلات حسب الخدمة أو القسم**")
             st.altair_chart(
                 make_hbar(
                     filtered_df["الخدمة"].value_counts().head(8),
@@ -848,7 +892,7 @@ else:
     with row2_c1:
         with st.container(border=True):
             st.markdown(
-                '<div style="padding-top:18px;"><strong>💬 نسبة التقييم (Donut)</strong></div>',
+                '<div style="padding-top:20px;"><strong>💬 توزيع التقييمات (إيجابي / سلبي)</strong></div>',
                 unsafe_allow_html=True,
             )
             st.altair_chart(
@@ -859,7 +903,7 @@ else:
             )
     with row2_c2:
         with st.container(border=True):
-            st.markdown("**🚨 توزيع الأولويات**")
+            st.markdown("**🚨 توزيع السجلات حسب درجة الأولوية**")
             st.altair_chart(
                 make_hbar(
                     filtered_df["الأولوية"].value_counts(),
@@ -870,7 +914,7 @@ else:
                 use_container_width=True,
             )
 
-    st.subheader("سجل الشكاوى المدمج (أحدث الإضافات أولاً)")
+    st.subheader("سجل الشكاوى المدمج (التعليقات المضافة حديثاً تظهر أولاً)")
     display_df = pd.concat(
         [
             filtered_df[filtered_df["المصدر"] == "مضاف حديثاً"],
@@ -890,7 +934,7 @@ else:
             mime="text/csv",
         )
     with c_clr:
-        if st.button("🗑️ مسح الإضافات الجديدة فقط"):
+        if st.button("🗑️ مسح التعليقات المضافة فقط"):
             st.session_state.complaints_log = []
             st.session_state.last_result = None
             st.session_state.session_finished = False
