@@ -12,7 +12,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق RTL + تكبير الخط درجتين إضافيتين + لمسات بصرية للداشبورد
+# تنسيق RTL + تكبير الخط + لمسات بصرية للداشبورد
 st.markdown(
     """
     <style>
@@ -67,9 +67,86 @@ st.markdown(
         }
         [data-testid="stVerticalBlockBorderWrapper"] {
             border-radius: 18px !important;
-            background: rgba(15, 23, 42, 0.78) !important;
+            background: rgba(15, 23, 42, 0.82) !important;
             border-color: #26344d !important;
             box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+        }
+        .hbar-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding: 8px 4px;
+        }
+        .hbar-row {
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+        .hbar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+            font-size: 1.05rem;
+        }
+        .hbar-name {
+            color: #f1f5f9;
+            font-weight: 700;
+            white-space: normal;
+            word-break: break-word;
+        }
+        .hbar-val {
+            color: #cbd5e1;
+            font-weight: 700;
+            white-space: nowrap;
+            direction: ltr;
+        }
+        .hbar-track {
+            width: 100%;
+            height: 12px;
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .hbar-fill {
+            height: 100%;
+            border-radius: 999px;
+        }
+        .legend-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 1rem;
+        }
+        .legend-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #f1f5f9;
+            font-weight: 600;
+        }
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .legend-meta {
+            color: #cbd5e1;
+            font-weight: 700;
+            direction: ltr;
         }
     </style>
     """,
@@ -465,126 +542,91 @@ def render_card(title, value, subtext=""):
     """
 
 
-def make_hbar(series, x_title, y_title, color="#38bdf8"):
-    df_c = series.reset_index()
-    df_c.columns = [y_title, x_title]
-    if df_c.empty:
-        return alt.Chart(pd.DataFrame({y_title: [], x_title: []})).mark_bar()
+def render_hbar_cards(series: pd.Series, color: str = "#38bdf8"):
+    if series is None or series.empty:
+        st.info("لا توجد بيانات متاحة للعرض.")
+        return
 
-    df_c = df_c.sort_values(x_title, ascending=False).reset_index(drop=True)
-    df_c["ترتيب"] = df_c.index
-    df_c["نص_الرقم"] = df_c[x_title].apply(lambda v: f"{int(v):,}")
+    total = float(series.sum()) if float(series.sum()) > 0 else 1.0
+    max_val = float(series.max()) if float(series.max()) > 0 else 1.0
 
-    max_val = float(df_c[x_title].max())
-    upper_domain = max(1.0, max_val * 1.18)
-    chart_height = max(290, len(df_c) * 64 + 60)
-
-    base = alt.Chart(df_c).encode(
-        y=alt.Y(
-            "ترتيب:O",
-            axis=None,
-            scale=alt.Scale(paddingInner=0.28, paddingOuter=0.15),
+    rows_html = ['<div class="hbar-list">']
+    for label, val in series.items():
+        val_num = float(val)
+        pct_of_max = max(2.0, (val_num / max_val) * 100.0)
+        pct_of_total = (val_num / total) * 100.0
+        safe_label = str(label).replace("<", "&lt;").replace(">", "&gt;")
+        rows_html.append(
+            f"""
+            <div class="hbar-row">
+                <div class="hbar-header">
+                    <span class="hbar-name">{safe_label}</span>
+                    <span class="hbar-val">{int(val_num):,} ({pct_of_total:.1f}%)</span>
+                </div>
+                <div class="hbar-track">
+                    <div class="hbar-fill" style="width:{pct_of_max:.1f}%; background:{color};"></div>
+                </div>
+            </div>
+            """
         )
-    )
-
-    bars = base.mark_bar(
-        cornerRadiusEnd=8,
-        color=color,
-        stroke="#0f172a",
-        strokeWidth=0.6,
-    ).encode(
-        x=alt.X(
-            f"{x_title}:Q",
-            title=x_title,
-            scale=alt.Scale(domain=[0, upper_domain], nice=False),
-            axis=alt.Axis(
-                format="d",
-                labelOverlap="parity",
-                tickCount=5,
-                labelFontSize=15,
-                titleFontSize=16,
-                gridColor="#1e293b",
-            ),
-        ),
-        tooltip=[
-            alt.Tooltip(f"{y_title}:N", title=y_title),
-            alt.Tooltip(f"{x_title}:Q", title="العدد", format=","),
-        ],
-    )
-
-    name_labels = base.mark_text(
-        align="right",
-        baseline="bottom",
-        dx=0,
-        dy=-6,
-        fontSize=15,
-        fontWeight="bold",
-        color="#e2e8f0",
-    ).encode(
-        x=alt.value(0),
-        text=alt.Text(f"{y_title}:N"),
-    )
-
-    val_labels = base.mark_text(
-        align="left",
-        baseline="middle",
-        dx=10,
-        fontSize=15,
-        fontWeight="bold",
-        color="#f8fafc",
-    ).encode(
-        x=alt.X(
-            f"{x_title}:Q",
-            scale=alt.Scale(domain=[0, upper_domain], nice=False),
-        ),
-        text=alt.Text("نص_الرقم:N"),
-    )
-
-    return (
-        alt.layer(bars, name_labels, val_labels, data=df_c)
-        .properties(
-            height=chart_height,
-            padding={"left": 14, "right": 26, "top": 24, "bottom": 12},
-        )
-        .configure_view(strokeWidth=0)
-    )
+    rows_html.append("</div>")
+    st.markdown("".join(rows_html), unsafe_allow_html=True)
 
 
-def make_donut(series, label_col):
+def render_donut_with_legend(series: pd.Series):
+    if series is None or series.empty:
+        st.info("لا توجد بيانات متاحة للعرض.")
+        return
+
     df_d = series.reset_index()
-    df_d.columns = [label_col, "العدد"]
-    total = float(df_d["العدد"].sum()) if not df_d.empty else 1.0
-    df_d["النسبة"] = (df_d["العدد"] / total * 100).round(1)
-    return (
+    df_d.columns = ["التقييم", "العدد"]
+    total = float(df_d["العدد"].sum()) if float(df_d["العدد"].sum()) > 0 else 1.0
+    df_d["النسبة"] = (df_d["العدد"] / total * 100.0).round(1)
+
+    palette = ["#38bdf8", "#f43f5e", "#a78bfa", "#f59e0b", "#34d399"]
+    labels = df_d["التقييم"].astype(str).tolist()
+    colors = [palette[i % len(palette)] for i in range(len(labels))]
+
+    chart = (
         alt.Chart(df_d)
-        .mark_arc(innerRadius=62, outerRadius=106, stroke="#0f172a", strokeWidth=2.5)
+        .mark_arc(innerRadius=64, outerRadius=108, stroke="#0f172a", strokeWidth=2.5)
         .encode(
             theta=alt.Theta("العدد:Q"),
             color=alt.Color(
-                f"{label_col}:N",
-                scale=alt.Scale(range=["#38bdf8", "#f43f5e", "#a78bfa", "#f59e0b"]),
-                legend=alt.Legend(
-                    title="نوع التقييم",
-                    orient="left",
-                    columns=1,
-                    labelLimit=180,
-                    labelFontSize=16,
-                    titleFontSize=17,
-                    rowPadding=12,
-                ),
+                "التقييم:N",
+                scale=alt.Scale(domain=labels, range=colors),
+                legend=None,
             ),
             tooltip=[
-                alt.Tooltip(f"{label_col}:N", title="التقييم"),
+                alt.Tooltip("التقييم:N", title="التقييم"),
                 alt.Tooltip("العدد:Q", title="العدد", format=","),
                 alt.Tooltip("النسبة:Q", title="النسبة %", format=".1f"),
             ],
         )
-        .properties(
-            height=330,
-            padding={"left": 18, "right": 18, "top": 20, "bottom": 14},
-        )
+        .properties(height=250)
         .configure_view(strokeWidth=0)
     )
+    st.altair_chart(chart, use_container_width=True)
+
+    legend_html = ['<div class="legend-grid">']
+    for idx, row in df_d.iterrows():
+        lbl = str(row["التقييم"]).replace("<", "&lt;").replace(">", "&gt;")
+        cnt = int(row["العدد"])
+        pct = float(row["النسبة"])
+        dot = colors[idx % len(colors)]
+        legend_html.append(
+            f"""
+            <div class="legend-item">
+                <div class="legend-left">
+                    <span class="legend-dot" style="background:{dot};"></span>
+                    <span>{lbl}</span>
+                </div>
+                <span class="legend-meta">{cnt:,} ({pct:.1f}%)</span>
+            </div>
+            """
+        )
+    legend_html.append("</div>")
+    st.markdown("".join(legend_html), unsafe_allow_html=True)
 
 
 # تهيئة حالة التطبيق
@@ -913,53 +955,21 @@ else:
     with row1_c1:
         with st.container(border=True):
             st.markdown("**🏢 عدد السجلات حسب القطاع**")
-            st.altair_chart(
-                make_hbar(
-                    filtered_df["القطاع"].value_counts(),
-                    "عدد السجلات",
-                    "القطاع",
-                    "#38bdf8",
-                ),
-                use_container_width=True,
-            )
+            render_hbar_cards(filtered_df["القطاع"].value_counts(), "#38bdf8")
     with row1_c2:
         with st.container(border=True):
             st.markdown("**🛠️ عدد السجلات حسب الخدمة أو القسم**")
-            st.altair_chart(
-                make_hbar(
-                    filtered_df["الخدمة"].value_counts().head(8),
-                    "عدد السجلات",
-                    "الخدمة",
-                    "#a78bfa",
-                ),
-                use_container_width=True,
-            )
+            render_hbar_cards(filtered_df["الخدمة"].value_counts().head(8), "#a78bfa")
 
     row2_c1, row2_c2 = st.columns(2)
     with row2_c1:
         with st.container(border=True):
-            st.markdown(
-                '<div style="padding-top:20px;"><strong>💬 توزيع التقييمات (إيجابي / سلبي)</strong></div>',
-                unsafe_allow_html=True,
-            )
-            st.altair_chart(
-                make_donut(
-                    filtered_df["التقييم المتوقع"].value_counts(), "التقييم المتوقع"
-                ),
-                use_container_width=True,
-            )
+            st.markdown("**💬 توزيع التقييمات (إيجابي / سلبي)**")
+            render_donut_with_legend(filtered_df["التقييم المتوقع"].value_counts())
     with row2_c2:
         with st.container(border=True):
             st.markdown("**🚨 توزيع السجلات حسب درجة الأولوية**")
-            st.altair_chart(
-                make_hbar(
-                    filtered_df["الأولوية"].value_counts(),
-                    "عدد السجلات",
-                    "الأولوية",
-                    "#f97316",
-                ),
-                use_container_width=True,
-            )
+            render_hbar_cards(filtered_df["الأولوية"].value_counts(), "#f97316")
 
     st.subheader("سجل الشكاوى المدمج (التعليقات المضافة حديثاً تظهر أولاً)")
     display_df = pd.concat(
