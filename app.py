@@ -1,5 +1,6 @@
-import re
 from datetime import datetime
+import os
+import re
 import altair as alt
 import joblib
 import pandas as pd
@@ -11,6 +12,12 @@ st.set_page_config(
     layout="wide",
 )
 
+DATASET_CANDIDATES = [
+    "DS after preprocessing.csv",
+    os.path.join("data", "DS after preprocessing.csv"),
+    "complaints_dataset.csv",
+]
+
 
 @st.cache_resource
 def load_assets():
@@ -19,7 +26,60 @@ def load_assets():
     return model, vectorizer
 
 
+@st.cache_data
+def load_dataset(candidates: list[str]):
+    existing_path = next((p for p in candidates if os.path.exists(p)), None)
+    if not existing_path:
+        return None, None, candidates[0]
+
+    try:
+        if existing_path.lower().endswith((".xlsx", ".xls")):
+            df = pd.read_excel(existing_path)
+        else:
+            df = pd.read_csv(existing_path)
+    except Exception:
+        return None, None, existing_path
+
+    if df is None or df.empty:
+        return None, None, existing_path
+
+    preferred_cols = [
+        "review_description",
+        "cleaned_review",
+        "text",
+        "review",
+        "comment",
+        "complaint",
+        "content",
+        "message",
+        "النص",
+        "التعليق",
+        "الشكوى",
+    ]
+    text_col = next((c for c in preferred_cols if c in df.columns), None)
+    if text_col is None:
+        obj_cols = [
+            c
+            for c in df.columns
+            if df[c].dtype == "object" or str(df[c].dtype).startswith("string")
+        ]
+        text_col = obj_cols[0] if obj_cols else None
+
+    if text_col is None:
+        return None, None, existing_path
+
+    cleaned_series = df[text_col].dropna().astype(str).str.strip()
+    cleaned_series = cleaned_series[cleaned_series != ""]
+    if cleaned_series.empty:
+        return None, None, existing_path
+
+    return df.loc[cleaned_series.index].copy(), text_col, existing_path
+
+
 model, vectorizer = load_assets()
+dataset_df, dataset_text_col, resolved_dataset_path = load_dataset(
+    DATASET_CANDIDATES
+)
 
 APP_REPLACEMENTS = {
     "توترز": "طلبات",
@@ -59,7 +119,7 @@ SECTOR_SERVICES = {
         "النظافة والمرافق",
         "خدمة العملاء",
     ],
-    "ماكدونالدز الأردن": [
+    "ماكدونالدز": [
         "الأكل والوجبات",
         "خدمة العملاء",
         "المكان والنظافة",
@@ -136,7 +196,10 @@ def normalize_for_rules(text):
 def is_unclear_or_gibberish(text):
     words = re.findall(r"[\u0600-\u06FFa-zA-Z]+", str(text))
     if not words:
-        return True, "النص المدخل لا يحتوي على كلمات واضحة؛ يرجى كتابة تعليق أو شكوى مفهومة."
+        return (
+            True,
+            "النص المدخل لا يحتوي على كلمات واضحة؛ يرجى كتابة تعليق أو شكوى مفهومة.",
+        )
     if any(len(w) > 12 for w in words):
         return (
             True,
@@ -155,12 +218,26 @@ def assign_priority(rating, cleaned_text):
     if "pos" in rating_str or "ايجابي" in rating_str:
         return "لا تحتاج للمراجعة (No Action Needed)"
 
-    if ("neg" in rating_str or "سلبي" in rating_str or rating_str != "positive") and any(
-        w in norm_t for w in URGENT_KEYWORDS
-    ):
+    if (
+        "neg" in rating_str or "سلبي" in rating_str or rating_str != "positive"
+    ) and any(w in norm_t for w in URGENT_KEYWORDS):
         return "عاجل (High Action Required)"
 
     return "منخفض (Low)"
+
+
+def pick_random_dataset_comment(df: pd.DataFrame, text_col: str, sector: str | None):
+    pool = df
+    sector_col = next(
+        (c for c in ["sector", "company", "القطاع", "القسم"] if c in df.columns),
+        None,
+    )
+    if sector and sector_col:
+        matched = df[df[sector_col].astype(str).str.strip() == sector]
+        if not matched.empty:
+            pool = matched
+    sampled_row = pool.sample(n=1).iloc[0]
+    return str(sampled_row[text_col]).strip()
 
 
 def render_card(title, value, subtext=""):
@@ -199,7 +276,9 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
             x=alt.X(
                 f"{x_title}:Q",
                 title=x_title,
-                axis=alt.Axis(format="d", tickMinStep=1, values=list(range(0, tick_max + 1))),
+                axis=alt.Axis(
+                    format="d", tickMinStep=1, values=list(range(0, tick_max + 1))
+                ),
                 scale=alt.Scale(domain=[0, tick_max]),
             ),
             y=alt.Y(f"{y_title}:N", sort="-x", title=y_title),
@@ -237,6 +316,10 @@ if "session_finished" not in st.session_state:
     st.session_state.session_finished = False
 if "last_result" not in st.session_state:
     st.session_state.last_result = None
+if "comment_draft" not in st.session_state:
+    st.session_state.comment_draft = ""
+if "input_mode" not in st.session_state:
+    st.session_state.input_mode = "كتابة تعليق"
 
 st.title("📊 نظام مُنجِد لتحليل وتصنيف شكاوى العملاء")
 
@@ -249,18 +332,29 @@ if current_total > 0:
     with st.container(border=True):
         info_col, act_col1, act_col2 = st.columns([2, 1.2, 1.2])
         with info_col:
-            label_count = "تعليق واحد" if current_total == 1 else f"{current_total} تعليقات"
-            st.markdown(f"**تم تسجيل {label_count} حتى الآن.** هل تريد إضافة تعليق آخر أم إنهاء الإدخال؟")
+            label_count = (
+                "تعليق واحد" if current_total == 1 else f"{current_total} تعليقات"
+            )
+            st.markdown(
+                f"**تم تسجيل {label_count} حتى الآن.** هل تريد إضافة تعليق آخر أم إنهاء الإدخال؟"
+            )
         with act_col1:
-            if st.button("✍️ كتابة تعليق آخر", key="btn_add_another", use_container_width=True):
+            if st.button(
+                "✍️ كتابة تعليق آخر",
+                key="btn_add_another",
+                use_container_width=True,
+            ):
                 st.session_state.session_finished = False
                 st.session_state.step = 1
                 st.session_state.selected_sector = None
                 st.session_state.selected_service = None
+                st.session_state.comment_draft = ""
                 st.rerun()
         with act_col2:
             if not st.session_state.session_finished:
-                if st.button("⏹️ إنهاء", key="btn_finish_top", use_container_width=True):
+                if st.button(
+                    "⏹️ إنهاء", key="btn_finish_top", use_container_width=True
+                ):
                     st.session_state.session_finished = True
                     st.rerun()
             else:
@@ -297,6 +391,7 @@ else:
             with cols[i % 2]:
                 if st.button(service, key=f"srv_{i}", use_container_width=True):
                     st.session_state.selected_service = service
+                    st.session_state.comment_draft = ""
                     st.session_state.step = 3
                     st.rerun()
 
@@ -309,17 +404,46 @@ else:
         st.info(
             f"**القطاع:** {st.session_state.selected_sector}  |  **الخدمة:** {st.session_state.selected_service}"
         )
-        st.subheader("3. اكتب نص الشكوى أو التعليق:")
+        st.subheader("3. اختر طريقة إدخال التعليق:")
+
+        chosen_mode = st.radio(
+            "طريقة الإدخال:",
+            options=["كتابة تعليق", "تعليق عشوائي من الداتا سيت"],
+            horizontal=True,
+            key="radio_input_mode",
+        )
+        st.session_state.input_mode = chosen_mode
+
+        if chosen_mode == "تعليق عشوائي من الداتا سيت":
+            if dataset_df is not None and dataset_text_col is not None:
+                if st.button(
+                    "🎲 سحب تعليق عشوائي من الداتا سيت", use_container_width=False
+                ):
+                    st.session_state.comment_draft = pick_random_dataset_comment(
+                        dataset_df,
+                        dataset_text_col,
+                        st.session_state.selected_sector,
+                    )
+                    st.rerun()
+            else:
+                st.warning(
+                    f"لم يتم العثور على ملف الداتا سيت ({resolved_dataset_path}) أو لا يحتوي على عمود نصي صالح. "
+                    "يمكنك كتابة التعليق يدوياً أو وضع الملف بنفس الاسم بجانب الكود."
+                )
 
         user_input = st.text_area(
             "نص التعليق:",
+            value=st.session_state.comment_draft,
             placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
             height=130,
         )
+        st.session_state.comment_draft = user_input
 
         btn_col1, btn_col2, btn_col3 = st.columns([1.2, 1.2, 1.2])
         with btn_col1:
-            analyze_clicked = st.button("تحليل وتسجيل الشكوى", use_container_width=True)
+            analyze_clicked = st.button(
+                "تحليل وتسجيل الشكوى", use_container_width=True
+            )
         with btn_col2:
             if st.button("⬅️ رجوع للخدمات", use_container_width=True):
                 st.session_state.step = 2
@@ -368,6 +492,7 @@ else:
                         **result_obj,
                         "confidence_sub": confidence_sub,
                     }
+                    st.session_state.comment_draft = ""
                     st.rerun()
 
 # عرض بطاقات آخر شكوى تم تحليلها (التقسيمة الكاملة)
@@ -377,7 +502,9 @@ if st.session_state.last_result:
     col1, col2, col3, col4 = st.columns([1.1, 1.4, 1.2, 1])
     with col1:
         st.markdown(
-            render_card("التقييم المتوقع", lr["التقييم المتوقع"], lr["confidence_sub"]),
+            render_card(
+                "التقييم المتوقع", lr["التقييم المتوقع"], lr["confidence_sub"]
+            ),
             unsafe_allow_html=True,
         )
     with col2:
@@ -405,14 +532,20 @@ st.header("📈 اللوحة المباشرة للشكاوى")
 
 log_data = st.session_state.complaints_log
 if not log_data:
-    st.info("لم يتم تسجيل أي شكوى بعد. بمجرد إضافة تعليق بالأعلى ستظهر الأرقام والرسوم البيانية هنا مباشرة.")
+    st.info(
+        "لم يتم تسجيل أي شكوى بعد. بمجرد إضافة تعليق بالأعلى ستظهر الأرقام والرسوم البيانية هنا مباشرة."
+    )
 else:
     df_log = pd.DataFrame(log_data)
 
     total_count = len(df_log)
     urgent_count = int((df_log["الأولوية"] == "عاجل").sum())
     neg_count = int(
-        df_log["التقييم المتوقع"].astype(str).str.lower().str.contains("neg|سلبي").sum()
+        df_log["التقييم المتوقع"]
+        .astype(str)
+        .str.lower()
+        .str.contains("neg|سلبي")
+        .sum()
     )
     active_sectors = int(df_log["القطاع"].nunique())
 
@@ -448,7 +581,12 @@ else:
         with st.container(border=True):
             st.markdown("**🏢 توزيع الشكاوى حسب القطاع (أعمدة أفقية)**")
             st.altair_chart(
-                make_hbar(filtered_df["القطاع"].value_counts(), "عدد الشكاوى", "القطاع", "#38bdf8"),
+                make_hbar(
+                    filtered_df["القطاع"].value_counts(),
+                    "عدد الشكاوى",
+                    "القطاع",
+                    "#38bdf8",
+                ),
                 use_container_width=True,
             )
 
@@ -456,7 +594,12 @@ else:
         with st.container(border=True):
             st.markdown("**🛠️ توزيع الشكاوى حسب الخدمة / القسم (أعمدة أفقية)**")
             st.altair_chart(
-                make_hbar(filtered_df["الخدمة"].value_counts(), "عدد الشكاوى", "الخدمة", "#a78bfa"),
+                make_hbar(
+                    filtered_df["الخدمة"].value_counts(),
+                    "عدد الشكاوى",
+                    "الخدمة",
+                    "#a78bfa",
+                ),
                 use_container_width=True,
             )
 
@@ -465,7 +608,10 @@ else:
         with st.container(border=True):
             st.markdown("**💬 نسبة التقييم المتوقع (مخطط حلقي Donut)**")
             st.altair_chart(
-                make_donut(filtered_df["التقييم المتوقع"].value_counts(), "التقييم المتوقع"),
+                make_donut(
+                    filtered_df["التقييم المتوقع"].value_counts(),
+                    "التقييم المتوقع",
+                ),
                 use_container_width=True,
             )
 
@@ -473,7 +619,12 @@ else:
         with st.container(border=True):
             st.markdown("**🚨 توزيع الأولويات (أعمدة أفقية)**")
             st.altair_chart(
-                make_hbar(filtered_df["الأولوية"].value_counts(), "عدد الشكاوى", "الأولوية", "#f97316"),
+                make_hbar(
+                    filtered_df["الأولوية"].value_counts(),
+                    "عدد الشكاوى",
+                    "الأولوية",
+                    "#f97316",
+                ),
                 use_container_width=True,
             )
 
@@ -494,5 +645,6 @@ else:
             st.session_state.complaints_log = []
             st.session_state.last_result = None
             st.session_state.session_finished = False
+            st.session_state.comment_draft = ""
             st.session_state.step = 1
             st.rerun()
