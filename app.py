@@ -12,39 +12,64 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق RTL وتكبير الخط درجتين + توضيح المسافات
+# تنسيق RTL + تكبير الخط درجتين إضافيتين + لمسات بصرية للداشبورد
 st.markdown(
     """
     <style>
         html, body, [data-testid="stAppViewContainer"], .main, .block-container {
             direction: rtl;
             text-align: right;
-            font-size: 19px;
+            font-size: 21px;
+            line-height: 1.75;
+            background: radial-gradient(circle at top right, #131c31 0%, #0b0f19 55%);
+        }
+        h1 { font-size: 2.8rem !important; font-weight: 800 !important; letter-spacing: -0.3px; }
+        h2 { font-size: 2.1rem !important; font-weight: 700 !important; }
+        h3 { font-size: 1.65rem !important; font-weight: 700 !important; }
+        p, label, li, .stMarkdown, .stTextArea textarea, .stTextInput input {
+            font-size: 1.32rem !important;
+            text-align: right;
             line-height: 1.7;
         }
-        h1 { font-size: 2.5rem !important; font-weight: 800 !important; }
-        h2 { font-size: 1.85rem !important; font-weight: 700 !important; }
-        h3 { font-size: 1.5rem !important; font-weight: 700 !important; }
-        p, label, li, .stMarkdown, .stTextArea textarea, .stTextInput input {
-            font-size: 1.2rem !important;
-            text-align: right;
-            line-height: 1.65;
+        [data-testid="stMetric"] {
+            background: linear-gradient(145deg, #162033 0%, #0f172a 100%);
+            border: 1px solid #293855;
+            border-top: 4px solid #38bdf8;
+            border-radius: 16px;
+            padding: 18px 20px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.28);
         }
         [data-testid="stMetricLabel"] {
-            font-size: 1.15rem !important;
+            font-size: 1.25rem !important;
+            color: #94a3b8 !important;
         }
         [data-testid="stMetricValue"] {
-            font-size: 2.2rem !important;
+            font-size: 2.5rem !important;
             font-weight: 800 !important;
+            color: #f8fafc !important;
         }
         div[data-testid="stRadio"] > div {
             flex-direction: row;
             flex-wrap: wrap;
-            gap: 16px;
+            gap: 18px;
         }
         .stButton button {
-            font-size: 1.12rem !important;
-            padding: 0.65rem 1rem !important;
+            font-size: 1.25rem !important;
+            font-weight: 600 !important;
+            padding: 0.75rem 1.15rem !important;
+            border-radius: 12px !important;
+            border: 1px solid #334155 !important;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+        .stButton button:hover {
+            transform: translateY(-1px);
+            border-color: #38bdf8 !important;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 18px !important;
+            background: rgba(15, 23, 42, 0.78) !important;
+            border-color: #26344d !important;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
         }
     </style>
     """,
@@ -417,23 +442,24 @@ def pick_random_dataset_comment(
 
 def render_card(title, value, subtext=""):
     sub_html = (
-        f'<div style="font-size:17px; color:#cbd5e1; margin-top:8px;">{subtext}</div>'
+        f'<div style="font-size:19px; color:#cbd5e1; margin-top:8px;">{subtext}</div>'
         if subtext
         else ""
     )
     return f"""
     <div style="
-        background-color:#1e293b;
+        background:linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
         border:1px solid #334155;
-        border-radius:14px;
-        padding:18px 20px;
-        margin-bottom:12px;
+        border-top:4px solid #38bdf8;
+        border-radius:16px;
+        padding:20px 22px;
+        margin-bottom:14px;
         white-space:normal;
         word-wrap:break-word;
         overflow-wrap:break-word;
     ">
-        <div style="font-size:17px; color:#94a3b8; margin-bottom:8px;">{title}</div>
-        <div style="font-size:25px; font-weight:800; color:#f8fafc; line-height:1.45;">{value}</div>
+        <div style="font-size:19px; color:#94a3b8; margin-bottom:8px;">{title}</div>
+        <div style="font-size:28px; font-weight:800; color:#f8fafc; line-height:1.45;">{value}</div>
         {sub_html}
     </div>
     """
@@ -443,22 +469,23 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
     df_c = series.reset_index()
     df_c.columns = [y_title, x_title]
     max_val = float(df_c[x_title].max()) if not df_c.empty else 1.0
-    upper_domain = max(1.0, max_val * 1.18)
+    upper_domain = max(1.0, max_val * 1.25)
 
     bars = (
         alt.Chart(df_c)
-        .mark_bar(cornerRadiusEnd=6, color=color)
+        .mark_bar(cornerRadiusEnd=8, color=color, stroke="#0f172a", strokeWidth=0.5)
         .encode(
             x=alt.X(
                 f"{x_title}:Q",
-                title=f"عدد السجلات ({x_title})" if x_title != "عدد السجلات" else x_title,
+                title=x_title,
                 scale=alt.Scale(domain=[0, upper_domain], nice=False),
                 axis=alt.Axis(
                     format="d",
                     labelOverlap="parity",
                     tickCount=5,
-                    labelFontSize=14,
-                    titleFontSize=15,
+                    labelFontSize=15,
+                    titleFontSize=16,
+                    gridColor="#1e293b",
                 ),
             ),
             y=alt.Y(
@@ -466,16 +493,16 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
                 sort="-x",
                 title=None,
                 axis=alt.Axis(
-                    orient="right",
-                    labelLimit=280,
-                    labelPadding=18,
-                    labelFontSize=15,
+                    orient="left",
+                    labelLimit=290,
+                    labelPadding=14,
+                    labelFontSize=16,
                     ticks=False,
                 ),
             ),
             tooltip=[
                 alt.Tooltip(f"{y_title}:N", title=y_title),
-                alt.Tooltip(f"{x_title}:Q", title="العدد", format="d"),
+                alt.Tooltip(f"{x_title}:Q", title="العدد", format=","),
             ],
         )
     )
@@ -485,13 +512,16 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
         .mark_text(
             align="left",
             baseline="middle",
-            dx=8,
-            fontSize=14,
+            dx=10,
+            fontSize=15,
             fontWeight="bold",
-            color="#e2e8f0",
+            color="#f8fafc",
         )
         .encode(
-            x=alt.X(f"{x_title}:Q", scale=alt.Scale(domain=[0, upper_domain], nice=False)),
+            x=alt.X(
+                f"{x_title}:Q",
+                scale=alt.Scale(domain=[0, upper_domain], nice=False),
+            ),
             y=alt.Y(f"{y_title}:N", sort="-x"),
             text=alt.Text(f"{x_title}:Q", format=","),
         )
@@ -500,8 +530,8 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
     return (
         (bars + labels)
         .properties(
-            height=310,
-            padding={"left": 22, "right": 22, "top": 14, "bottom": 14},
+            height=330,
+            padding={"left": 16, "right": 26, "top": 14, "bottom": 14},
         )
         .configure_view(strokeWidth=0)
     )
@@ -510,31 +540,35 @@ def make_hbar(series, x_title, y_title, color="#38bdf8"):
 def make_donut(series, label_col):
     df_d = series.reset_index()
     df_d.columns = [label_col, "العدد"]
+    total = float(df_d["العدد"].sum()) if not df_d.empty else 1.0
+    df_d["النسبة"] = (df_d["العدد"] / total * 100).round(1)
     return (
         alt.Chart(df_d)
-        .mark_arc(innerRadius=58, outerRadius=98, stroke="#0f172a", strokeWidth=2)
+        .mark_arc(innerRadius=62, outerRadius=106, stroke="#0f172a", strokeWidth=2.5)
         .encode(
             theta=alt.Theta("العدد:Q"),
             color=alt.Color(
                 f"{label_col}:N",
+                scale=alt.Scale(range=["#38bdf8", "#f43f5e", "#a78bfa", "#f59e0b"]),
                 legend=alt.Legend(
                     title="نوع التقييم",
-                    orient="right",
+                    orient="left",
                     columns=1,
-                    labelLimit=160,
-                    labelFontSize=15,
-                    titleFontSize=15,
-                    rowPadding=10,
+                    labelLimit=180,
+                    labelFontSize=16,
+                    titleFontSize=17,
+                    rowPadding=12,
                 ),
             ),
             tooltip=[
                 alt.Tooltip(f"{label_col}:N", title="التقييم"),
-                alt.Tooltip("العدد:Q", title="العدد", format="d"),
+                alt.Tooltip("العدد:Q", title="العدد", format=","),
+                alt.Tooltip("النسبة:Q", title="النسبة %", format=".1f"),
             ],
         )
         .properties(
-            height=310,
-            padding={"left": 16, "right": 16, "top": 20, "bottom": 14},
+            height=330,
+            padding={"left": 18, "right": 18, "top": 20, "bottom": 14},
         )
         .configure_view(strokeWidth=0)
     )
@@ -716,7 +750,7 @@ else:
             "نص التعليق:",
             value=st.session_state.comment_draft,
             placeholder="مثال: الطلب تأخر كثير والأكل وصل بارد والخدمة سيئة جدا...",
-            height=140,
+            height=150,
         )
         st.session_state.comment_draft = user_input
 
